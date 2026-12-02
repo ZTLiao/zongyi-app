@@ -49,6 +49,15 @@
             android:layout_marginTop="4dp"
             android:textColor="@color/nav_inactive"
             android:textSize="11sp" />
+
+        <ProgressBar
+            android:id="@+id/pbTask"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ImageView

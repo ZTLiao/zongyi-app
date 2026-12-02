@@ -20,6 +20,7 @@ import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import tv.danmaku.ijk.media.exo2.Exo2PlayerManager
 import com.zongyi.box.R
 import com.zongyi.box.data.BrowserHeaders
+import com.zongyi.box.data.DownloadStore
 import com.zongyi.box.data.Episode
 import com.zongyi.box.data.HistoryEntry
 import com.zongyi.box.data.SiteApi
@@ -35,7 +36,7 @@ import kotlinx.coroutines.launch
  * 播放器（GSYVideoPlayer 14.0 + Media3/Exo 内核）。
  *
  * GSY 提供的成熟播放 UI：亮度/音量/快进手势、双击暂停、进度条、
- * 缓冲提示、播放暂停、静音、错误重试界面。
+ * 缓冲提示、播放暂停、静音、错误重试界面，另加 B 站风格长按倍速。
  * 本类保留全部自有功能：断点续播、倍速、上下集、线路切换、选集、
  * 观看历史、播放错误自动重试、浏览器伪装请求头、播放不息屏。
  */
@@ -69,6 +70,9 @@ class PlayerActivity : AppCompatActivity() {
     // 历史进度轮询
     private var pollTask: Runnable? = null
 
+    // 离线播放：非空时直接播本地缓存播放列表，不走网络取流/广告过滤/预取下一集
+    private var offlinePlaylist: String? = null
+
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +93,7 @@ class PlayerActivity : AppCompatActivity() {
         nid = intent.getIntExtra("nid", -1)
         title = intent.getStringExtra("title").orEmpty()
         srcKey = intent.getStringExtra("src") ?: com.zongyi.box.data.Src.JUZI.key
+        offlinePlaylist = intent.getStringExtra("offlinePlaylist")
 
         setupTopBar()
         setupPlayerCallbacks()
@@ -103,8 +108,20 @@ class PlayerActivity : AppCompatActivity() {
         p.findViewById<android.widget.TextView>(R.id.player_btn_next).setOnClickListener { gotoEpisode(1) }
         p.findViewById<android.widget.TextView>(R.id.player_btn_line).setOnClickListener { showLineSheet() }
         p.findViewById<android.widget.TextView>(R.id.player_btn_episodes).setOnClickListener { showEpisodeSheet() }
+        p.findViewById<android.widget.TextView>(R.id.player_btn_cache).setOnClickListener { startDownload() }
         playPauseBtn = p.findViewById(R.id.player_btn_playpause)
         playPauseBtn?.setOnClickListener { togglePlayPause() }
+        // 长按播放区倍速（B 站风格）：按住加速，松手恢复所选倍速
+        p.onBoostStateChange = { active ->
+            if (active) {
+                p.setSpeed(p.boostSpeed)
+                speedBtn?.text = "倍速 ${p.boostSpeed}x ▶▶"
+                Toast.makeText(this, "${p.boostSpeed}x 倍速播放中，松手恢复", Toast.LENGTH_SHORT).show()
+            } else {
+                p.setSpeed(speeds[speedIndex])
+                updateSpeedLabel()
+            }
+        }
         // 标题走 GSY 内置顶栏（随控制栏一起显隐）
         p.findViewById<android.widget.TextView>(R.id.title).text = title
         updateSpeedLabel()
@@ -233,6 +250,12 @@ class PlayerActivity : AppCompatActivity() {
     // ---------- 取流与播放 ----------
 
     private fun play() {
+        // 离线播放：直接播本地缓存播放列表，零网络
+        offlinePlaylist?.let { path ->
+            startStream("file://$path", "缓存")
+            switching = false
+            return
+        }
         b.tvError.isVisible = false
         retryCount = 0
         retryPending = false
@@ -368,6 +391,11 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun gotoEpisode(offset: Int, silent: Boolean = false) {
+        // 离线播放只缓存了单集，没有上下集（播完的自动连播也停在这里）
+        if (offlinePlaylist != null) {
+            if (!silent) Toast.makeText(this, "离线播放：请切换其他已缓存剧集", Toast.LENGTH_SHORT).show()
+            return
+        }
         val src = currentSource() ?: return
         val idx = src.episodes.indexOfFirst { it.nid == nid }
         val target = src.episodes.getOrNull(idx + offset) ?: run {
@@ -396,6 +424,33 @@ class PlayerActivity : AppCompatActivity() {
         }
         dialog.setContentView(wrapSheet(group, "选集 · 共 ${src.episodes.size} 集"))
         dialog.show()
+    }
+
+    // ---------- 缓存下载 ----------
+
+    /** 顶栏"缓存"：入队后台下载，可离开页面，「我的-缓存」查看进度/取消 */
+    private fun startDownload() {
+        if (offlinePlaylist != null) {
+            Toast.makeText(this, "当前正在播放离线缓存，无需下载", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val key = com.zongyi.box.data.CacheManager.keyOf(srcKey, vodId, sid, nid)
+        if (com.zongyi.box.data.CacheManager.isRunning(key)) {
+            Toast.makeText(this, "正在后台缓存中，可在「我的-缓存」查看进度", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (DownloadStore.isDownloaded(this, srcKey, vodId, sid, nid)) {
+            Toast.makeText(this, "本集已缓存，可在「我的-缓存」中离线观看", Toast.LENGTH_LONG).show()
+            return
+        }
+        val epName = detail?.source(sid)?.episodes?.firstOrNull { it.nid == nid }?.name
+            ?: intent.getStringExtra("episodeName").orEmpty()
+        val cover = detail?.cover ?: intent.getStringExtra("cover").orEmpty()
+        com.zongyi.box.data.CacheManager.enqueue(
+            applicationContext, srcKey, vodId, sid, nid,
+            detail?.title ?: title, cover, epName,
+        )
+        Toast.makeText(this, "已开始后台缓存，可离开页面，「我的-缓存」查看进度", Toast.LENGTH_LONG).show()
     }
 
     // ---------- 线路 / 倍速 ----------

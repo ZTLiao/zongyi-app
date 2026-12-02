@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.zongyi.box.R
+import com.zongyi.box.data.DownloadStore
 import com.zongyi.box.data.Store
 import com.zongyi.box.databinding.FragmentMineBinding
 import java.text.SimpleDateFormat
@@ -20,6 +21,10 @@ class MineFragment : Fragment() {
     private var _b: FragmentMineBinding? = null
     private val b get() = _b!!
     private var showHistory = true
+    private var showCache = false
+
+    /** 缓存进度变化时自动刷新列表（仅缓存页时） */
+    private val cacheListener = { if (_b != null && showCache) reload() }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
         _b = FragmentMineBinding.inflate(i, c, false)
@@ -28,17 +33,36 @@ class MineFragment : Fragment() {
 
     override fun onViewCreated(v: View, s: Bundle?) {
         b.rvMine.layoutManager = LinearLayoutManager(requireContext())
+        com.zongyi.box.data.CacheManager.addListener(cacheListener)
         b.chipHistory.setOnClickListener {
             if (!b.chipHistory.isChecked) b.chipHistory.isChecked = true
-            showHistory = true; reload()
+            showHistory = true; showCache = false; reload()
         }
         b.chipFav.setOnClickListener {
             if (!b.chipFav.isChecked) b.chipFav.isChecked = true
-            showHistory = false; reload()
+            showHistory = false; showCache = false; reload()
+        }
+        b.chipCache.setOnClickListener {
+            if (!b.chipCache.isChecked) b.chipCache.isChecked = true
+            showHistory = false; showCache = true; reload()
         }
         b.btnClear.setOnClickListener {
-            if (showHistory) Store.clearHistory(requireContext())
-            reload()
+            if (showCache) {
+                // 清空缓存：取消所有任务 + 删除全部视频文件与记录，需二次确认
+                androidx.appcompat.app.AlertDialog.Builder(requireContext(), R.style.Theme_ZongYiBox)
+                    .setTitle("清空全部缓存")
+                    .setMessage("将取消下载中的任务并删除所有已缓存视频，确定继续？")
+                    .setPositiveButton("删除") { _, _ ->
+                        com.zongyi.box.data.CacheManager.all().forEach { com.zongyi.box.data.CacheManager.cancel(it.key) }
+                        DownloadStore.clearAll(requireContext())
+                        reload()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            } else if (showHistory) {
+                Store.clearHistory(requireContext())
+                reload()
+            }
         }
         reload()
     }
@@ -50,33 +74,79 @@ class MineFragment : Fragment() {
 
     private fun reload() {
         val ctx = requireContext()
-        b.tvTitle.setText(if (showHistory) R.string.history else R.string.favorites)
-        b.btnClear.visibility = if (showHistory) View.VISIBLE else View.GONE
+        b.tvTitle.setText(
+            when {
+                showHistory -> R.string.history
+                showCache -> R.string.downloads
+                else -> R.string.favorites
+            }
+        )
+        b.btnClear.visibility = if (showCache || showHistory) View.VISIBLE else View.GONE
+        b.btnClear.text = if (showCache) "清空缓存" else "清空"
 
-        if (showHistory) {
-            val list = Store.history(ctx)
-            b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            b.rvMine.adapter = HistoryAdapter(list,
-                onOpen = { entry ->
-                    ctx.startActivity(android.content.Intent(ctx, DetailActivity::class.java).apply {
-                        putExtra("id", entry.vodId)
-                        putExtra("title", entry.title)
-                        putExtra("cover", entry.cover)
-                        putExtra("src", entry.srcKey)
+        when {
+            showHistory -> {
+                val list = Store.history(ctx)
+                b.tvEmpty.text = getString(R.string.empty)
+                b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+                b.rvMine.adapter = HistoryAdapter(list,
+                    onOpen = { entry ->
+                        ctx.startActivity(android.content.Intent(ctx, DetailActivity::class.java).apply {
+                            putExtra("id", entry.vodId)
+                            putExtra("title", entry.title)
+                            putExtra("cover", entry.cover)
+                            putExtra("src", entry.srcKey)
+                        })
+                    },
+                    onRemove = { entry ->
+                        Store.removeHistory(ctx, entry.vodId, entry.srcKey)
+                        reload()
                     })
-                },
-                onRemove = { entry ->
-                    Store.removeHistory(ctx, entry.vodId, entry.srcKey)
-                    reload()
-                })
-        } else {
-            val list = Store.favorites(ctx).map { it.item }
-            b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-            b.rvMine.adapter = FavAdapter(list) { Nav.detail(ctx, it) }
+            }
+            showCache -> {
+                // 进行中/失败的任务在前，已完成的缓存记录在后
+                val tasks = com.zongyi.box.data.CacheManager.all()
+                val done = DownloadStore.list(ctx)
+                b.tvEmpty.text = "暂无缓存\n播放页右上角「缓存」可下载本集，离线观看"
+                b.tvEmpty.visibility = if (tasks.isEmpty() && done.isEmpty()) View.VISIBLE else View.GONE
+                b.rvMine.adapter = CacheTabAdapter(
+                    requireContext(), tasks, done,
+                    onCancel = { com.zongyi.box.data.CacheManager.cancel(it.key) },
+                    onRetry = { com.zongyi.box.data.CacheManager.retry(requireContext(), it.key) },
+                    onOpen = { entry -> openOffline(ctx, entry) },
+                    onRemove = { entry ->
+                        DownloadStore.remove(ctx, entry)
+                        reload()
+                    })
+            }
+            else -> {
+                val list = Store.favorites(ctx).map { it.item }
+                b.tvEmpty.text = getString(R.string.empty)
+                b.tvEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+                b.rvMine.adapter = FavAdapter(list) { Nav.detail(ctx, it) }
+            }
         }
     }
 
+    /** 离线播放：本地缓存播放列表直接交给播放器，全程零网络 */
+    private fun openOffline(ctx: android.content.Context, entry: DownloadStore.DownloadEntry) {
+        ctx.startActivity(android.content.Intent(ctx, PlayerActivity::class.java).apply {
+            putExtra("id", entry.vodId)
+            putExtra("sid", entry.sid)
+            putExtra("nid", entry.nid)
+            putExtra("title", entry.title)
+            putExtra("cover", entry.cover)
+            putExtra("episodeName", entry.episodeName)
+            putExtra("src", entry.srcKey)
+            putExtra(
+                "offlinePlaylist",
+                DownloadStore.playlistOf(java.io.File(entry.dir)).absolutePath
+            )
+        })
+    }
+
     override fun onDestroyView() {
+        com.zongyi.box.data.CacheManager.removeListener(cacheListener)
         _b = null
         super.onDestroyView()
     }
@@ -130,6 +200,62 @@ class FavAdapter(
         h.b.tvSub.text = item.actors.ifBlank { item.remark }
         h.b.tvTime.visibility = android.view.View.GONE
         h.b.btnRemove.visibility = android.view.View.GONE
+        h.b.root.setOnClickListener { onOpen(item) }
+    }
+}
+
+/**
+ * 缓存页适配器：进行中/失败任务（进度条 + 取消/重试）+ 已完成缓存（离线播放/删除）。
+ */
+class CacheTabAdapter(
+    private val ctx: android.content.Context,
+    private val tasks: List<com.zongyi.box.data.CacheManager.Task>,
+    private val done: List<DownloadStore.DownloadEntry>,
+    private val onCancel: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onRetry: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onOpen: (DownloadStore.DownloadEntry) -> Unit,
+    private val onRemove: (DownloadStore.DownloadEntry) -> Unit
+) : RecyclerView.Adapter<CacheTabAdapter.VH>() {
+
+    inner class VH(val b: com.zongyi.box.databinding.ItemMineRowBinding) : RecyclerView.ViewHolder(b.root)
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
+        VH(com.zongyi.box.databinding.ItemMineRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun getItemCount() = tasks.size + done.size
+
+    override fun onBindViewHolder(h: VH, pos: Int) {
+        val task = tasks.getOrNull(pos)
+        if (task != null) {
+            h.b.imgCover.load(task.cover) { crossfade(true) }
+            h.b.tvTitle.text = task.title
+            h.b.tvSub.text = task.episodeName.ifBlank { "第${task.nid}集" }
+            h.b.pbTask.visibility = View.VISIBLE
+            when (task.state) {
+                com.zongyi.box.data.CacheManager.State.RUNNING -> {
+                    h.b.pbTask.isIndeterminate = task.total <= 0
+                    h.b.pbTask.progress = task.progressPct
+                    h.b.tvTime.text = if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
+                    h.b.btnRemove.setOnClickListener { onCancel(task) }
+                }
+                com.zongyi.box.data.CacheManager.State.FAILED -> {
+                    h.b.pbTask.isIndeterminate = false
+                    h.b.tvTime.text = "缓存失败：${task.error ?: "未知错误"}（点击右侧重试）"
+                    h.b.btnRemove.setOnClickListener { onRetry(task) }
+                }
+                else -> {}
+            }
+            return
+        }
+        val item = done[pos - tasks.size]
+        h.b.imgCover.load(item.cover) { crossfade(true) }
+        h.b.tvTitle.text = item.title
+        h.b.tvSub.text = item.episodeName.ifBlank { "第${item.nid}集" }
+        h.b.pbTask.visibility = View.GONE
+        val tag = if (item.srcKey == com.zongyi.box.data.Src.JUZI.key) ""
+        else "[${com.zongyi.box.data.Src.of(item.srcKey).label}] "
+        h.b.tvTime.text = "${tag}已缓存 · %.1f MB".format(item.sizeBytes / 1048576f)
+        h.b.btnRemove.setOnClickListener { onRemove(item) }
         h.b.root.setOnClickListener { onOpen(item) }
     }
 }

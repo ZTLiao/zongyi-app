@@ -176,6 +176,17 @@
             android:textSize="15sp" />
 
         <TextView
+            android:id="@+id/player_btn_cache"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:text="缓存"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
+
+        <TextView
             android:id="@+id/player_btn_line"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
