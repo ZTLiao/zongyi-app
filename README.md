@@ -1,6 +1,6 @@
 # 综艺盒子（ZongYiBox）
 
-> **当前分支：`feature/1.0.1` — 广告版（功能精简）。**
+> **当前分支：`feature/ads` — 广告版（功能精简）。**
 > 完整功能版在独立分支 `feature/1.0.0`，两条分支互不合并。分支差异与发布映射见 [docs/BRANCHES.md](docs/BRANCHES.md)。
 
 综艺追更/播放 Android 客户端。原生播放器 + WebView 广告落地页；站点 HTML 仅做结构化解析，不执行站点脚本。

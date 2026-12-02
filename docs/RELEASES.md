@@ -5,7 +5,7 @@
 | 分支 | Tag | 标题 | APK 资产 |
 |---|---|---|---|
 | `feature/1.0.0` | `v1.0.0-full` | ZongYiBox 1.0.0 · 完整功能版（无广告） | `zongyi-1.0.0-full.apk` |
-| `feature/1.0.1` | `v1.0.1-ads` | ZongYiBox 1.0.1 · 广告版 | `zongyi-1.0.1-ads.apk` |
+| `feature/ads` | `v1.0.1-ads` | ZongYiBox 1.0.1 · 广告版 | `zongyi-1.0.1-ads.apk` |
 
 两个 Release 独立存在，资产名带分支标识，禁止互相覆盖。
 
@@ -13,7 +13,7 @@
 
 ## 发布前检查
 
-1. 当前分支正确（`git branch --show-current` 应为 `feature/1.0.1`）
+1. 当前分支正确（`git branch --show-current` 应为 `feature/ads`）
 2. `./gradlew test` 通过
 3. `./gradlew assembleRelease` 通过，确认 APK 已签名
 4. APK 重命名为 `zongyi-1.0.1-ads.apk`
