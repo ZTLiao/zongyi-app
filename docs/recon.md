@@ -3,6 +3,8 @@
 > 站点内核：苹果CMS（MacCMS）v10，wap 模板 mzytv。
 > 侦察日期：2026-11-10。所有请求仅需移动端 UA，无反爬、无 Referer 校验。
 
+> **文档状态**：站点结构快照仅供解析实现参考；站点改版时以 `app/src/test/resources/fixtures/` 快照与解析器单测为准。
+
 ## 站点 URL 地图
 
 | 功能 | URL | 说明 |
