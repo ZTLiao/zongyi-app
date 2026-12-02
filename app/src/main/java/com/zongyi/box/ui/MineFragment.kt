@@ -49,12 +49,13 @@ class MineFragment : Fragment() {
         }
         b.btnClear.setOnClickListener {
             if (showCache) {
-                // 清空缓存：取消所有任务 + 删除全部视频文件与记录，需二次确认
+                // 清空缓存：删除所有任务 + 全部视频文件与记录，需二次确认
                 androidx.appcompat.app.AlertDialog.Builder(requireContext(), R.style.Theme_ZongYiBox)
                     .setTitle("清空全部缓存")
-                    .setMessage("将取消下载中的任务并删除所有已缓存视频，确定继续？")
+                    .setMessage("将删除下载中/已暂停的任务和所有已缓存视频，确定继续？")
                     .setPositiveButton("删除") { _, _ ->
-                        com.zongyi.box.data.CacheManager.all().forEach { com.zongyi.box.data.CacheManager.cancel(it.key) }
+                        com.zongyi.box.data.CacheManager.all()
+                            .forEach { com.zongyi.box.data.CacheManager.delete(requireContext(), it.key) }
                         DownloadStore.clearAll(requireContext())
                         reload()
                     }
@@ -190,15 +191,16 @@ class MineFragment : Fragment() {
                     })
             }
             showCache -> {
-                // 进行中/失败的任务在前，已完成的缓存记录在后
+                // 进行中/暂停/失败的任务在前，已完成的缓存记录在后
                 val tasks = com.zongyi.box.data.CacheManager.all()
                 val done = DownloadStore.list(ctx)
                 b.tvEmpty.text = "暂无缓存\n播放页右上角「缓存」可下载本集，离线观看"
                 b.tvEmpty.visibility = if (tasks.isEmpty() && done.isEmpty()) View.VISIBLE else View.GONE
                 b.rvMine.adapter = CacheTabAdapter(
-                    requireContext(), tasks, done,
-                    onCancel = { com.zongyi.box.data.CacheManager.cancel(it.key) },
-                    onRetry = { com.zongyi.box.data.CacheManager.retry(requireContext(), it.key) },
+                    tasks, done,
+                    onPause = { com.zongyi.box.data.CacheManager.pause(it.key) },
+                    onResume = { com.zongyi.box.data.CacheManager.resume(requireContext(), it.key) },
+                    onDeleteTask = { com.zongyi.box.data.CacheManager.delete(requireContext(), it.key) },
                     onOpen = { entry -> openOffline(ctx, entry) },
                     onRemove = { entry ->
                         DownloadStore.remove(ctx, entry)
@@ -291,14 +293,18 @@ class FavAdapter(
 }
 
 /**
- * 缓存页适配器：进行中/失败任务（进度条 + 取消/重试）+ 已完成缓存（离线播放/删除）。
+ * 缓存页适配器：
+ * - 进行中任务：进度条 + 暂停按钮，删除按钮 = 取消并删分片
+ * - 已暂停任务：继续按钮，删除按钮 = 删分片
+ * - 失败任务：重试按钮（断点续传），删除按钮 = 删分片
+ * - 已完成缓存：点击离线播放，删除按钮删文件 + 记录
  */
 class CacheTabAdapter(
-    private val ctx: android.content.Context,
     private val tasks: List<com.zongyi.box.data.CacheManager.Task>,
     private val done: List<DownloadStore.DownloadEntry>,
-    private val onCancel: (com.zongyi.box.data.CacheManager.Task) -> Unit,
-    private val onRetry: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onPause: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onResume: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onDeleteTask: (com.zongyi.box.data.CacheManager.Task) -> Unit,
     private val onOpen: (DownloadStore.DownloadEntry) -> Unit,
     private val onRemove: (DownloadStore.DownloadEntry) -> Unit
 ) : RecyclerView.Adapter<CacheTabAdapter.VH>() {
@@ -322,15 +328,29 @@ class CacheTabAdapter(
                     h.b.pbTask.isIndeterminate = task.total <= 0
                     h.b.pbTask.progress = task.progressPct
                     h.b.tvTime.text = if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
-                    h.b.btnRemove.setOnClickListener { onCancel(task) }
+                    h.b.btnAction.visibility = View.VISIBLE
+                    h.b.btnAction.setImageResource(R.drawable.ic_pause)
+                    h.b.btnAction.setOnClickListener { onPause(task) }
+                }
+                com.zongyi.box.data.CacheManager.State.PAUSED -> {
+                    h.b.pbTask.isIndeterminate = false
+                    h.b.pbTask.progress = task.progressPct
+                    h.b.tvTime.text = "已暂停 · ${task.progressPct}%"
+                    h.b.btnAction.visibility = View.VISIBLE
+                    h.b.btnAction.setImageResource(R.drawable.ic_play)
+                    h.b.btnAction.setOnClickListener { onResume(task) }
                 }
                 com.zongyi.box.data.CacheManager.State.FAILED -> {
                     h.b.pbTask.isIndeterminate = false
-                    h.b.tvTime.text = "缓存失败：${task.error ?: "未知错误"}（点击右侧重试）"
-                    h.b.btnRemove.setOnClickListener { onRetry(task) }
+                    h.b.tvTime.text = "缓存失败：${task.error ?: "未知错误"}"
+                    h.b.btnAction.visibility = View.VISIBLE
+                    h.b.btnAction.setImageResource(R.drawable.ic_play)  // 重试
+                    h.b.btnAction.setOnClickListener { onResume(task) }
                 }
-                else -> {}
+                else -> h.b.btnAction.visibility = View.GONE
             }
+            // 删除任务：取消/移除队列 + 删已下载分片
+            h.b.btnRemove.setOnClickListener { onDeleteTask(task) }
             return
         }
         val item = done[pos - tasks.size]
@@ -338,6 +358,7 @@ class CacheTabAdapter(
         h.b.tvTitle.text = item.title
         h.b.tvSub.text = item.episodeName.ifBlank { "第${item.nid}集" }
         h.b.pbTask.visibility = View.GONE
+        h.b.btnAction.visibility = View.GONE
         val tag = if (item.srcKey == com.zongyi.box.data.Src.JUZI.key) ""
         else "[${com.zongyi.box.data.Src.of(item.srcKey).label}] "
         h.b.tvTime.text = "${tag}已缓存 · %.1f MB".format(item.sizeBytes / 1048576f)
