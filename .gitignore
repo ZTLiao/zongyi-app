@@ -23,6 +23,15 @@ release/
 # 本地如需离线构建，可自行放置 tools/gradle-8.14.2/，不会入库。
 tools/gradle-*/
 
+# ---------- 签名与密钥（严禁提交） ----------
+# zongyibox.jks 只保留在本地/私密备份中，仓库里放入等于泄露签名能力
+*.jks
+*.keystore
+*.p12
+*.pepk
+keystore.properties
+signing.properties
+
 # ---------- 本机配置 ----------
 # sdk.dir 等本机绝对路径，换机器即失效
 local.properties

@@ -53,6 +53,7 @@
 
 | 文档 | 说明 |
 |---|---|
+| [AGENTS.md](AGENTS.md) | Agent / 协作者操作手册（优先级最高；广告分支禁止打包 Release） |
 | [docs/BRANCHES.md](docs/BRANCHES.md) | 分支定位、功能矩阵、隔离规则 |
 | [docs/BUILD.md](docs/BUILD.md) | 环境、构建、签名、产物命名 |
 | [docs/RELEASES.md](docs/RELEASES.md) | Release 矩阵、发布流程与验证 |
