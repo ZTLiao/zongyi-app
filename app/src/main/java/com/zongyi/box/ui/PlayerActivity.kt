@@ -461,29 +461,76 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------- 缓存下载 ----------
 
-    /** 顶栏"缓存"：入队后台下载，可离开页面，「我的-缓存」查看进度/取消 */
+    /** 顶栏"缓存"：多选剧集批量入队后台下载，可离开页面，「我的-缓存」管理进度/暂停/删除 */
     private fun startDownload() {
         if (offlinePlaylist != null) {
             Toast.makeText(this, "当前正在播放离线缓存，无需下载", Toast.LENGTH_SHORT).show()
             return
         }
-        val key = com.zongyi.box.data.CacheManager.keyOf(srcKey, vodId, sid, nid)
-        if (com.zongyi.box.data.CacheManager.isRunning(key)) {
-            Toast.makeText(this, "正在后台缓存中，可在「我的-缓存」查看进度", Toast.LENGTH_LONG).show()
+        val src = detail?.source(sid) ?: run {
+            Toast.makeText(this, "详情未加载完成，稍后再试", Toast.LENGTH_SHORT).show()
             return
         }
-        if (DownloadStore.isDownloaded(this, srcKey, vodId, sid, nid)) {
-            Toast.makeText(this, "本集已缓存，可在「我的-缓存」中离线观看", Toast.LENGTH_LONG).show()
+        val eps = src.episodes
+        if (eps.isEmpty()) {
+            Toast.makeText(this, "本线路暂无剧集", Toast.LENGTH_SHORT).show()
             return
         }
-        val epName = detail?.source(sid)?.episodes?.firstOrNull { it.nid == nid }?.name
-            ?: intent.getStringExtra("episodeName").orEmpty()
         val cover = detail?.cover ?: intent.getStringExtra("cover").orEmpty()
-        com.zongyi.box.data.CacheManager.enqueue(
-            applicationContext, srcKey, vodId, sid, nid,
-            detail?.title ?: title, cover, epName,
-        )
-        Toast.makeText(this, "已开始后台缓存，可离开页面，「我的-缓存」查看进度", Toast.LENGTH_LONG).show()
+        val vTitle = detail?.title ?: title
+
+        // 单集直接入队；多集弹多选框批量缓存
+        if (eps.size == 1) {
+            enqueueEpisodes(srcKey, vodId, sid, vTitle, cover, listOf(eps.first()))
+            return
+        }
+        val names = eps.map { it.name }.toTypedArray()
+        val checked = BooleanArray(eps.size) { false }
+        AlertDialog.Builder(this, R.style.Theme_ZongYiBox)
+            .setTitle("选择要缓存的剧集 · 当前线路 ${src.name}")
+            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton("缓存所选") { dlg, _ ->
+                val picked = eps.filterIndexed { i, _ -> checked[i] }
+                if (picked.isEmpty()) {
+                    Toast.makeText(this, "未选择任何剧集", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                enqueueEpisodes(srcKey, vodId, sid, vTitle, cover, picked)
+                dlg.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 批量入队：跳过已在队列/已缓存的集，返回实际新增数量 */
+    private fun enqueueEpisodes(
+        srcKey: String, vodId: Int, sid: Int,
+        vTitle: String, cover: String,
+        picked: List<Episode>,
+    ): Int {
+        var added = 0
+        picked.forEach { ep ->
+            val key = com.zongyi.box.data.CacheManager.keyOf(srcKey, vodId, sid, ep.nid)
+            val queued = com.zongyi.box.data.CacheManager.isRunning(key) ||
+                DownloadStore.isDownloaded(this, srcKey, vodId, sid, ep.nid)
+            if (!queued) {
+                com.zongyi.box.data.CacheManager.enqueue(
+                    applicationContext, srcKey, vodId, sid, ep.nid,
+                    vTitle, cover, ep.name,
+                )
+                added++
+            }
+        }
+        val skipped = picked.size - added
+        val msg = buildString {
+            append("已加入后台缓存 ${added} 集")
+            if (skipped > 0) append("（${skipped} 集已在队列或已缓存）")
+            append("，可离开页面，「我的-缓存」管理")
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        return added
     }
 
     // ---------- 线路 / 倍速 ----------

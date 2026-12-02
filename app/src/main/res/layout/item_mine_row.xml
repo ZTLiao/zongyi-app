@@ -63,6 +63,16 @@
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/btnAction"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="操作"
+        android:padding="8dp"
+        android:src="@drawable/ic_pause"
+        app:tint="@color/nav_inactive" />
+
+    <ImageView
         android:id="@+id/btnRemove"
         android:layout_width="36dp"
         android:layout_height="36dp"
