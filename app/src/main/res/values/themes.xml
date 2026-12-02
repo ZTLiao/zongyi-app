@@ -10,6 +10,9 @@
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+        <!-- 对话框列表项（多选缓存剧集等）文字颜色：DayNight 浅色模式会默认给黑色，
+             叠在深色对话框上看不清，显式指定为浅色 -->
+        <item name="android:textColorAlertDialogListItem">@color/text_primary</item>
         <item name="bottomSheetDialogTheme">@style/Theme.ZongYiBox.BottomSheet</item>
     </style>
 
