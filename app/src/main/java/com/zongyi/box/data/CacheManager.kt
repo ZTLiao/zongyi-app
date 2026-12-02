@@ -50,6 +50,7 @@ object CacheManager {
     private val gate = Semaphore(MAX_CONCURRENT)   // 限制同时实际下载的集数
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableListOf<() -> Unit>()
+    private val lastTick = java.util.concurrent.atomic.AtomicLong(0)
 
     fun keyOf(srcKey: String, vodId: Int, sid: Int, nid: Int) = "${srcKey}_${vodId}_${sid}_${nid}"
 
@@ -57,8 +58,23 @@ object CacheManager {
     fun addListener(l: () -> Unit) { synchronized(listeners) { listeners.add(l) } }
     fun removeListener(l: () -> Unit) { synchronized(listeners) { listeners.remove(l) } }
 
-    private fun notifyUi() = main.post {
-        synchronized(listeners) { listeners.toList() }.forEach { it() }
+    /**
+     * 通知 UI 刷新。进度回调触发频繁（每分片一次），节流到 ≥300ms 一次，
+     * 否则列表整帧重建会吞掉用户的按钮点击（按下时 ViewHolder 被回收）。
+     * 状态切换（暂停/完成/失败）必须立即送达，用 force。
+     */
+    private fun notifyUi(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (force) {
+            lastTick.set(now)
+        } else {
+            val last = lastTick.get()
+            if (now - last < 300) return
+            if (!lastTick.compareAndSet(last, now)) return
+        }
+        main.post {
+            synchronized(listeners) { listeners.toList() }.forEach { it() }
+        }
     }
 
     /** @return null=该集已在队列中（或已完成缓存），否则返回新建任务 */
@@ -72,7 +88,7 @@ object CacheManager {
         val t = Task(key, srcKey, vodId, sid, nid, title, cover, episodeName)
         tasks[key] = t
         launchTask(ctx.applicationContext, t)
-        notifyUi()
+        notifyUi(force = true)
         return t
     }
 
@@ -82,7 +98,7 @@ object CacheManager {
             t.pauseRequested = false
             t.state = State.RUNNING
             t.error = null
-            notifyUi()
+            notifyUi(force = true)
             try {
                 gate.acquire()
                 try {
@@ -106,7 +122,7 @@ object CacheManager {
                 t.error = e.message
             }
             jobs.remove(t.key)
-            notifyUi()
+            notifyUi(force = true)
         }
     }
 
@@ -118,7 +134,7 @@ object CacheManager {
                 jobs.remove(key)?.cancel()
             }
         }
-        notifyUi()
+        notifyUi(force = true)
     }
 
     /** 继续下载（仅 PAUSED/FAILED 任务），断点续传 */
@@ -126,7 +142,7 @@ object CacheManager {
         val t = tasks[key] ?: return null
         if (t.state != State.PAUSED && t.state != State.FAILED) return null
         launchTask(ctx.applicationContext, t)
-        notifyUi()
+        notifyUi(force = true)
         return t
     }
 
@@ -138,7 +154,7 @@ object CacheManager {
             DownloadStore.dirOf(ctx.applicationContext, t.srcKey, t.vodId, t.sid, t.nid)
                 .deleteRecursively()
         }
-        notifyUi()
+        notifyUi(force = true)
     }
 
     /** 当前队列（进行中 → 失败 → 已暂停），按优先级排序 */

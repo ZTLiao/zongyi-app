@@ -24,8 +24,32 @@ class MineFragment : Fragment() {
     private var showHistory = true
     private var showCache = false
 
-    /** 缓存进度变化时自动刷新列表（仅缓存页时） */
-    private val cacheListener = { if (_b != null && showCache) reload() }
+    /** 最近一次列表结构快照（任务 key+状态 + 完成数），用于区分"仅进度变化"与"结构变化" */
+    private var lastCacheSig = ""
+
+    private fun cacheSignature(): String {
+        val t = com.zongyi.box.data.CacheManager.all().joinToString(",") { "${it.key}:${it.state}" }
+        return "$t|${DownloadStore.list(requireContext()).size}"
+    }
+
+    /**
+     * 缓存进度回调：结构变化（增删任务/状态切换）才重建列表；
+     * 仅进度跳动时走适配器局部刷新，按钮全程不动。
+     */
+    /** 缓存监听器（同一实例用于注册与注销） */
+    private val cacheListener = { onCacheChanged() }
+
+    private fun onCacheChanged() {
+        val v = _b ?: return
+        if (!showCache) return
+        val sig = cacheSignature()
+        if (sig != lastCacheSig) {
+            lastCacheSig = sig
+            reload()
+        } else {
+            (v.rvMine.adapter as? CacheTabAdapter)?.updateProgress()
+        }
+    }
 
     override fun onCreateView(i: LayoutInflater, c: ViewGroup?, s: Bundle?): View {
         _b = FragmentMineBinding.inflate(i, c, false)
@@ -191,21 +215,29 @@ class MineFragment : Fragment() {
                     })
             }
             showCache -> {
-                // 进行中/暂停/失败的任务在前，已完成的缓存记录在后
+                // 进行中/暂停/失败的任务在前，已完成的缓存记录在后。
+                // 复用已挂载的适配器就地更新数据：进度回调很频繁，
+                // 每次都重建适配器会导致 ViewHolder 全量刷新、吞掉按钮点击
+                lastCacheSig = cacheSignature()
                 val tasks = com.zongyi.box.data.CacheManager.all()
                 val done = DownloadStore.list(ctx)
                 b.tvEmpty.text = "暂无缓存\n播放页右上角「缓存」可下载本集，离线观看"
                 b.tvEmpty.visibility = if (tasks.isEmpty() && done.isEmpty()) View.VISIBLE else View.GONE
-                b.rvMine.adapter = CacheTabAdapter(
-                    tasks, done,
-                    onPause = { com.zongyi.box.data.CacheManager.pause(it.key) },
-                    onResume = { com.zongyi.box.data.CacheManager.resume(requireContext(), it.key) },
-                    onDeleteTask = { com.zongyi.box.data.CacheManager.delete(requireContext(), it.key) },
-                    onOpen = { entry -> openOffline(ctx, entry) },
-                    onRemove = { entry ->
-                        DownloadStore.remove(ctx, entry)
-                        reload()
-                    })
+                val existing = b.rvMine.adapter as? CacheTabAdapter
+                if (existing != null) {
+                    existing.submit(tasks, done)
+                } else {
+                    b.rvMine.adapter = CacheTabAdapter(
+                        tasks, done,
+                        onPause = { com.zongyi.box.data.CacheManager.pause(it.key) },
+                        onResume = { com.zongyi.box.data.CacheManager.resume(requireContext(), it.key) },
+                        onDeleteTask = { com.zongyi.box.data.CacheManager.delete(requireContext(), it.key) },
+                        onOpen = { entry -> openOffline(ctx, entry) },
+                        onRemove = { entry ->
+                            DownloadStore.remove(ctx, entry)
+                            reload()
+                        })
+                }
             }
             else -> {
                 val list = Store.favorites(ctx).map { it.item }
@@ -300,8 +332,8 @@ class FavAdapter(
  * - 已完成缓存：点击离线播放，删除按钮删文件 + 记录
  */
 class CacheTabAdapter(
-    private val tasks: List<com.zongyi.box.data.CacheManager.Task>,
-    private val done: List<DownloadStore.DownloadEntry>,
+    private var tasks: List<com.zongyi.box.data.CacheManager.Task>,
+    private var done: List<DownloadStore.DownloadEntry>,
     private val onPause: (com.zongyi.box.data.CacheManager.Task) -> Unit,
     private val onResume: (com.zongyi.box.data.CacheManager.Task) -> Unit,
     private val onDeleteTask: (com.zongyi.box.data.CacheManager.Task) -> Unit,
@@ -309,7 +341,41 @@ class CacheTabAdapter(
     private val onRemove: (DownloadStore.DownloadEntry) -> Unit
 ) : RecyclerView.Adapter<CacheTabAdapter.VH>() {
 
+    companion object {
+        /** 局部刷新标记：只更新进度条/文字，不重绑按钮 */
+        const val PAYLOAD_PROGRESS = "progress"
+    }
+
     inner class VH(val b: com.zongyi.box.databinding.ItemMineRowBinding) : RecyclerView.ViewHolder(b.root)
+
+    /** 就地更新列表数据（任务增减/状态切换用），不重建适配器 */
+    fun submit(newTasks: List<com.zongyi.box.data.CacheManager.Task>, newDone: List<DownloadStore.DownloadEntry>) {
+        tasks = newTasks
+        done = newDone
+        notifyDataSetChanged()
+    }
+
+    /**
+     * 仅刷新进行中任务的进度条与文字（payload 局部重绑），
+     * 按钮不重设监听——解决"下载中按钮点不动"的问题
+     */
+    fun updateProgress() {
+        for (i in tasks.indices) notifyItemChanged(i, PAYLOAD_PROGRESS)
+    }
+
+    override fun onBindViewHolder(h: VH, pos: Int, payloads: MutableList<Any>) {
+        if (payloads.contains(PAYLOAD_PROGRESS)) {
+            val task = tasks.getOrNull(pos) ?: return
+            if (task.state == com.zongyi.box.data.CacheManager.State.RUNNING) {
+                h.b.pbTask.isIndeterminate = task.total <= 0
+                h.b.pbTask.progress = task.progressPct
+                h.b.tvTime.text =
+                    if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
+            }
+            return  // 只更新进度视图，按钮保持原样
+        }
+        super.onBindViewHolder(h, pos, payloads)
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
         VH(com.zongyi.box.databinding.ItemMineRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
