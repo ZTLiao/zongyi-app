@@ -5,7 +5,7 @@
 | 分支 | Tag | 标题 | APK 资产 |
 |---|---|---|---|
 | `feature/1.0.0` | `v1.0.0-full` | ZongYiBox 1.0.0 · 完整功能版（无广告） | `zongyi-1.0.0-full.apk` |
-| `feature/1.0.1` | `v1.0.1-ads` | ZongYiBox 1.0.1 · 广告版 | `zongyi-1.0.1-ads.apk` |
+| `feature/ads` | `v1.0.1-ads` | ZongYiBox 1.0.1 · 广告版 | `zongyi-1.0.1-ads.apk` |
 
 两个 Release 独立存在，资产名带分支标识，禁止互相覆盖。
 
