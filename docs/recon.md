@@ -70,6 +70,19 @@ IQY在线(6)、RY在线(7)、XG在线(8)、JS在线(9)、MD在线(5)、DYTT在�
 
 注意：各线路分集数可能不一致（某线路更新滞后）。
 
+## m3u8 广告分片过滤
+
+实现：`data/M3u8Filter.kt` + `data/SiteApi.prepareStream()`。点播播放前预取 m3u8 → 剔除广告分片 → 落盘为本地播放列表 → 交 GSY/ExoPlayer；下载链路复用同一过滤结果。
+
+判定顺序：广告注释/URL 关键字 → DISCONTINUITY 区间外部来源 → 播放列表自身目录（正片最可靠指纹）→ 最长连续段。判定不可靠时放弃过滤、播放原始地址（宁可漏网不误杀）。
+
+**已知边界**（不是 bug，是可靠性的取舍）：
+- 广告与正片同目录、同文件名家族、无注释无关键字 → 不识别（家族差异启发式会误杀正常码率切换，已移除）。
+- 直播/回看走 `LivePlayerActivity`，滚动窗口链路不套用点播过滤方案。
+- AI `stream` 接口返回原始直链，未经广告过滤。
+
+排查手段：播放命中过滤时 logcat 标签 `ZongYiBox` 会打印「已过滤 N 个广告分片」；没有该日志说明 `M3u8Filter.clean()` 走了返回 null 的分支。回归用例见 `M3u8FilterTest`（正常场景）与 `M3u8FilterAdversarialTest`（误杀/漏网反例）。
+
 ## 抓样存档
 
 recon/ 下：home.html, list1.html, show1.html, detail.html, play1.html(LZ), play12.html(FF), s2.html(搜索"奔跑")

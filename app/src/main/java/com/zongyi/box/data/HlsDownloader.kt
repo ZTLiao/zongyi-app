@@ -58,15 +58,18 @@ object HlsDownloader {
             fetchText(prepared.url)
         }
 
-        // 解析播放列表：master 列表跟进第一个档位
+        // 解析播放列表：master 列表跟进第一个档位（prepareStream 已跟进过则不会走到这里）
         var baseUrl = prepared.url.removePrefix("file://")
         var text = playlistText
-        if (text.lines().any { it.startsWith("#EXT-X-STREAM-INF") }) {
+        val lines = text.lines().map { it.trimStart('\uFEFF').trim() }
+        if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) {
             val base = URI(baseUrl)
-            val variant = text.lines().firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+            val variant = lines.firstOrNull { it.isNotBlank() && !it.startsWith("#") }
                 ?: throw IllegalStateException("master m3u8 无可用档位")
             baseUrl = M3u8Filter.resolveUri(base, variant) ?: baseUrl
             text = fetchText(baseUrl)
+            // 兜底分支同样要过滤广告，否则 master 线路会把广告固化进离线缓存
+            M3u8Filter.clean(text, baseUrl)?.let { text = it.cleaned }
         }
         downloadMedia(ctx, baseUrl, text, srcKey, vodId, sid, nid, title, cover, episodeName, onProgress)
     }

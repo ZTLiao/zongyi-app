@@ -157,7 +157,7 @@ object AiFunctions {
         },
         AiFunction(
             "stream", "解析播放地址",
-            "解析指定线路/分集的 m3u8 播放直链（已过滤广告分片）",
+            "解析指定线路/分集的 m3u8 播放直链（原始地址，未经广告过滤）",
             listOf(
                 AiFunction.Param("id", true, "节目 id"),
                 AiFunction.Param("sid", true, "线路 id（detail 返回）"),

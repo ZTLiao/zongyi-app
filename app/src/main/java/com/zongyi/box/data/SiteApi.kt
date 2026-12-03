@@ -265,8 +265,12 @@ object SiteApi {
 
     /** 播放地址记忆（切集往返秒开，会话级，超量整体清空） */
     private val streamCache = java.util.concurrent.ConcurrentHashMap<String, StreamInfo>()
-    /** 已清洗 m3u8 的本地播放列表：url → (文件, 过滤分片数)，避免重复拉取/清洗 */
-    private val cleanedPlaylists = java.util.concurrent.ConcurrentHashMap<String, kotlin.Pair<String, Int>>()
+    /** 已清洗 m3u8 的本地播放列表缓存条目 */
+    private data class CleanedPlaylist(val path: String, val removed: Int, val at: Long)
+
+    /** 清洗结果仅在本会话短时间内复用，避免广告注入时机变化后一直播放旧版脏列表 */
+    private val cleanedPlaylists = java.util.concurrent.ConcurrentHashMap<String, CleanedPlaylist>()
+    private val cleanedPlaylistTtlMs = 10 * 60 * 1000L
 
     /** 播放页 → 播放地址（player_aaaa 两站同构；TBL/MF 走各自链路） */
     suspend fun stream(src: Src, id: Int, sid: Int, nid: Int): StreamInfo {
@@ -341,23 +345,31 @@ object SiteApi {
      *         任何异常都不会阻断播放：失败时静默返回原始 url。
      */
     suspend fun prepareStream(url: String, cacheDir: java.io.File): PreparedStream = withContext(Dispatchers.IO) {
-        cleanedPlaylists[url]?.let { (path, removed) ->
-            val f = java.io.File(path)
-            if (f.exists() && f.length() > 0) return@withContext PreparedStream("file://" + path, removed)
+        cleanedPlaylists[url]?.let { cached ->
+            val f = java.io.File(cached.path)
+            if (System.currentTimeMillis() - cached.at < cleanedPlaylistTtlMs && f.exists() && f.length() > 0) {
+                return@withContext PreparedStream("file://" + cached.path, cached.removed)
+            }
             cleanedPlaylists.remove(url)
         }
         try {
             var text = fetchText(url)
             var effectiveUrl = url
 
-            // master 播放列表 → 跟进第一个档位得到媒体列表
-            if (text.lines().any { it.startsWith("#EXT-X-STREAM-INF") }) {
-                val base = java.net.URI(url)
-                val variant = text.lines().firstOrNull {
+            // master 播放列表 → 跟进第一个档位得到媒体列表。
+            // 循环跟进以支持嵌套 master（master → master → media），最多 4 层防环。
+            repeat(4) {
+                val variantLines = text.lines().map { it.trimStart('\uFEFF').trim() }
+                if (variantLines.none { it.startsWith("#EXT-X-STREAM-INF") }) return@repeat
+                val base = java.net.URI(effectiveUrl)
+                val variant = variantLines.firstOrNull {
                     it.isNotBlank() && !it.startsWith("#")
                 } ?: throw IllegalStateException("master m3u8 无可用档位")
-                effectiveUrl = M3u8Filter.resolveUri(base, variant) ?: url
+                effectiveUrl = M3u8Filter.resolveUri(base, variant) ?: return@repeat
                 text = fetchText(effectiveUrl)
+            }
+            if (text.lines().any { it.trimStart('\uFEFF').trim().startsWith("#EXT-X-STREAM-INF") }) {
+                return@withContext PreparedStream(url, 0) // 超过层数上限，放弃过滤
             }
 
             val result = M3u8Filter.clean(text, effectiveUrl) ?: return@withContext PreparedStream(url, 0)
@@ -365,7 +377,7 @@ object SiteApi {
             val dir = java.io.File(cacheDir, "hls").apply { mkdirs() }
             val f = java.io.File(dir, java.lang.Integer.toHexString(url.hashCode()) + ".m3u8")
             f.writeText(result.cleaned)
-            cleanedPlaylists[url] = kotlin.Pair(f.absolutePath, result.removedSegments)
+            cleanedPlaylists[url] = CleanedPlaylist(f.absolutePath, result.removedSegments, System.currentTimeMillis())
             PreparedStream("file://" + f.absolutePath, result.removedSegments)
         } catch (ce: CancellationException) {
             throw ce

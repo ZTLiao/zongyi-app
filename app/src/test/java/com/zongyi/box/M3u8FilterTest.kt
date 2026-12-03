@@ -167,4 +167,120 @@ class M3u8FilterTest {
         // 去掉广告后正片时间线连续，残留 DISCONTINUITY 应为 0
         assertEquals(0, result.cleaned.lines().count { it == "#EXT-X-DISCONTINUITY" })
     }
+
+    // ---------- 四层过滤新增回归 ----------
+
+    @Test
+    fun keywordAd_sameDirectory_isRemoved() {
+        // L1：广告与正片同目录、指纹相同，但 URL 带 /promo/ 关键字
+        val text = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-TARGETDURATION:8")
+            repeat(8) { i ->
+                if (i == 4) {
+                    appendLine("#EXTINF:4,")
+                    appendLine("https://v.lzcdn28.com/20261110/18054_91fd082b/2000k/hls/promo/ad0001.ts")
+                }
+                appendLine("#EXTINF:4.0,")
+                appendLine("7ed192c0984000%03d.ts".format(i))
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        val result = M3u8Filter.clean(text, baseUrl)!!
+        assertEquals(1, result.removedSegments)
+        assertEquals(8, result.cleaned.lines().count { it.endsWith(".ts") })
+        assertFalse(result.cleaned.contains("ad0001"))
+    }
+
+    @Test
+    fun adComment_removesWholeDiscBlock_sameDirectory() {
+        // L1+L2：只有注释标记、分片与正片同目录，成对 DISCONTINUITY 内整块剔除
+        val text = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-TARGETDURATION:8")
+            repeat(10) { i ->
+                if (i == 5) {
+                    appendLine("#EXT-X-DISCONTINUITY")
+                    appendLine("# 广告")
+                    repeat(3) { j ->
+                        appendLine("#EXTINF:4,")
+                        appendLine("751808405d700000$j.ts")
+                    }
+                    appendLine("#EXT-X-DISCONTINUITY")
+                }
+                appendLine("#EXTINF:4.0,")
+                appendLine("7ed192c0984000%03d.ts".format(i))
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        val result = M3u8Filter.clean(text, baseUrl)!!
+        assertEquals(3, result.removedSegments)
+        assertEquals(10, result.cleaned.lines().count { it.endsWith(".ts") })
+        assertFalse(result.cleaned.contains("751808405d70"))
+        assertEquals(0, result.cleaned.lines().count { it == "#EXT-X-DISCONTINUITY" })
+    }
+
+    @Test
+    fun familyAnomaly_withoutMarker_isLeftAlone() {
+        // 已知边界：无注释、无关键字、同目录、同家族的广告无法可靠识别。
+        // 家族差异判定曾会误杀正常码率切换，已移除；此处宁可漏网不误杀。
+        val text = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-TARGETDURATION:8")
+            repeat(10) { i ->
+                if (i == 5) {
+                    appendLine("#EXT-X-DISCONTINUITY")
+                    repeat(2) { j ->
+                        appendLine("#EXTINF:4,")
+                        appendLine("aa1122334455000$j.ts")
+                    }
+                    appendLine("#EXT-X-DISCONTINUITY")
+                }
+                appendLine("#EXTINF:4.0,")
+                appendLine("7ed192c0984000%03d.ts".format(i))
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        assertNull(M3u8Filter.clean(text, baseUrl))
+    }
+
+    @Test
+    fun adMajority_doesNotDeleteContent() {
+        // L4：广告分片数反超正片（9 vs 6）且无强信号，覆盖首+尾的分组才认定为正片
+        val text = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-TARGETDURATION:8")
+            repeat(3) { i ->
+                appendLine("#EXTINF:4.0,")
+                appendLine("7ed192c0984000%03d.ts".format(i))
+            }
+            repeat(9) { j ->
+                appendLine("#EXTINF:4,")
+                appendLine("https://other-cdn.example.com/x/y/p000$j.ts")
+            }
+            repeat(3) { i ->
+                appendLine("#EXTINF:4.0,")
+                appendLine("7ed192c0984000%03d.ts".format(i + 3))
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        val result = M3u8Filter.clean(text, baseUrl)!!
+        assertEquals(9, result.removedSegments)
+        val content = result.cleaned.lines().filter { it.endsWith(".ts") }
+        assertEquals(6, content.size)
+        assertTrue(content.all { it.contains("7ed192c0984000") })
+    }
+
+    @Test
+    fun tooShortPlaylist_returnsNull() {
+        val text = buildString {
+            appendLine("#EXTM3U")
+            repeat(3) { i ->
+                appendLine("#EXTINF:4.0,")
+                appendLine("seg$i.ts")
+            }
+            appendLine("#EXT-X-ENDLIST")
+        }
+        assertNull(M3u8Filter.clean(text, baseUrl))
+    }
 }
