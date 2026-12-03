@@ -480,29 +480,77 @@ class PlayerActivity : AppCompatActivity() {
         val cover = detail?.cover ?: intent.getStringExtra("cover").orEmpty()
         val vTitle = detail?.title ?: title
 
-        // 单集直接入队；多集弹多选框批量缓存
+        // 单集直接入队；多集弹自绘多选框批量缓存（未选中绿色、选中红色）
         if (eps.size == 1) {
             enqueueEpisodes(srcKey, vodId, sid, vTitle, cover, listOf(eps.first()))
             return
         }
-        val names = eps.map { it.name }.toTypedArray()
-        val checked = BooleanArray(eps.size) { false }
-        AlertDialog.Builder(this, R.style.Theme_ZongYiBox)
+        showEpisodePickDialog(src, eps, vTitle, cover)
+    }
+
+    /**
+     * 多选剧集对话框：自定义列表行（CheckedTextView 手动上色），
+     * 未选中 = 绿色，选中 = 红色。系统 AlertDialog 的列表项颜色无法按选中态区分，
+     * 所以不用 setMultiChoiceItems，改为自定义 ListView + 手动切换行颜色。
+     */
+    private fun showEpisodePickDialog(
+        src: com.zongyi.box.data.Source,
+        eps: List<Episode>,
+        vTitle: String,
+        cover: String,
+    ) {
+        val checked = BooleanArray(eps.size)
+        val colorNormal = android.graphics.Color.parseColor("#4CAF50") // 绿色
+        val colorChecked = android.graphics.Color.parseColor("#F44336") // 红色
+
+        val list = android.widget.ListView(this).apply {
+            divider = null
+            choiceMode = android.widget.AbsListView.CHOICE_MODE_MULTIPLE
+        }
+        val adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = eps.size
+            override fun getItem(position: Int) = eps[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val tv = (convertView as? android.widget.CheckedTextView)
+                    ?: layoutInflater.inflate(
+                        android.R.layout.simple_list_item_multiple_choice, parent, false
+                    ) as android.widget.CheckedTextView
+                tv.text = eps[position].name
+                tv.setTextColor(if (checked[position]) colorChecked else colorNormal)
+                // 系统复选框图标是纯黑 PNG（深色对话框上看不清），染白；选中态再染红
+                tv.checkMarkTintList = android.content.res.ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_checked),
+                        intArrayOf()
+                    ),
+                    intArrayOf(colorChecked, android.graphics.Color.WHITE)
+                )
+                return tv
+            }
+        }
+        list.adapter = adapter
+        list.setOnItemClickListener { _, _, which, _ ->
+            checked[which] = !checked[which]
+            adapter.notifyDataSetChanged()
+        }
+
+        val dialog = AlertDialog.Builder(this, R.style.Theme_ZongYiBox)
             .setTitle("选择要缓存的剧集 · 当前线路 ${src.name}")
-            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                checked[which] = isChecked
-            }
-            .setPositiveButton("缓存所选") { dlg, _ ->
-                val picked = eps.filterIndexed { i, _ -> checked[i] }
-                if (picked.isEmpty()) {
-                    Toast.makeText(this, "未选择任何剧集", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                enqueueEpisodes(srcKey, vodId, sid, vTitle, cover, picked)
-                dlg.dismiss()
-            }
+            .setView(list)
+            .setPositiveButton("缓存所选", null) // 先置空，show 后再覆盖，避免点击必关闭
             .setNegativeButton("取消", null)
-            .show()
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val picked = eps.filterIndexed { i, _ -> checked[i] }
+            if (picked.isEmpty()) {
+                Toast.makeText(this, "未选择任何剧集", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            enqueueEpisodes(srcKey, vodId, sid, vTitle, cover, picked)
+            dialog.dismiss()
+        }
     }
 
     /** 批量入队：跳过已在队列/已缓存的集，返回实际新增数量 */
