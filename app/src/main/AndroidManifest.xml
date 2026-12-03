@@ -13,6 +13,23 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- 平板兼容：Activity 锁定横/竖屏会让 aapt 隐式生成 required=true 的
+         android.hardware.screen.landscape / portrait 特性，仅支持单一方向的平板
+         会被应用市场判定为“设备不兼容”而拒绝安装。显式声明为 false 覆盖隐式要求。 -->
+    <uses-feature
+        android:name="android.hardware.screen.landscape"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.screen.portrait"
+        android:required="false" />
+
+    <supports-screens
+        android:anyDensity="true"
+        android:largeScreens="true"
+        android:normalScreens="true"
+        android:smallScreens="true"
+        android:xlargeScreens="true" />
+
     <application
         android:name=".App"
         android:allowBackup="true"

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 平板/大屏：允许跟随系统方向，避免横屏平板或键盘底座设备被强制竖屏 -->
+    <bool name="tablet_allow_system_orientation">true</bool>
+</resources>

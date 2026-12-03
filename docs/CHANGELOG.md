@@ -1,5 +1,14 @@
 # 版本变更记录
 
+## 1.1.2-full（2026-12-03，待发布）
+
+发布分支：`main`　Tag：`v1.1.2-full`（待发布）　APK：`zongyi-1.1.2-full.apk`
+
+- 平板安装兼容：显式声明 `android.hardware.screen.portrait` / `landscape` 为 `required=false`，消除 Activity 锁定方向产生的隐式必需特性；仅支持单一方向的平板不再被判定为“设备不兼容”。
+- 补充 `supports-screens` 大屏声明（small/normal/large/xlarge + anyDensity）。
+- `sw600dp` 平板放开为系统方向，避免横屏平板/键盘底座设备被强制竖屏；手机与 TV 方向策略不变。
+- 新增 `TabletCompatManifestTest`，守护上述兼容性声明不被回退。
+
 ## 1.1.1-full（2026-12-03）
 
 发布分支：`main`　Tag：`v1.1.1-full`　APK：`zongyi-1.1.1-full.apk`

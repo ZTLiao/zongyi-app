@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 手机保持 Manifest 中声明的方向；平板（sw600dp）由 TvCompat 放开为系统方向 -->
+    <bool name="tablet_allow_system_orientation">false</bool>
+</resources>

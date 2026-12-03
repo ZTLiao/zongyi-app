@@ -1,7 +1,7 @@
 # 综艺盒子（ZongYiBox）
 
-> **当前主线：`main` — 无广告完整版 `1.1.1`（versionCode 4）。**
-> 最新完整版 Release：`v1.1.1-full` / `zongyi-1.1.1-full.apk`。广告版在独立分支 `feature/ads`，不参与主线合并。
+> **当前主线：`main` — 无广告完整版 `1.1.2`（versionCode 5，平板兼容修复，本地待发布）。**
+> 最新已发布 Release：`v1.1.1-full` / `zongyi-1.1.1-full.apk`；下一个完整版：`v1.1.2-full` / `zongyi-1.1.2-full.apk`。广告版在独立分支 `feature/ads`，不参与主线合并。
 
 综艺追更/播放 Android 客户端。纯原生 Kotlin 实现，不执行站点脚本，不使用广告 SDK。
 
@@ -25,12 +25,13 @@
 | 播放器 | HLS 流解析、清晰度切换、多线路切换、上下集/选集、倍速(0.5~3x)、长按 3x 倍速、亮度/音量/快进手势、双击暂停、断点续播、观看历史、整集缓存下载（离线播放） |
 | 我的 | 观看历史（含进度百分比）、收藏、整集缓存 |
 | 稳定性 | CrashGuard 崩溃记录与查看、AI AppFunctions / HTTP 桥 |
+| 设备兼容 | 平板/大屏（sw600dp）方向自适应；横竖屏硬件特性非必需，避免单一方向平板被判定不兼容 |
 
 ## 分支与发布
 
 | 分支 | 定位 | 最新版本 | Release tag | APK 资产 |
 |---|---|---|---|---|
-| `main` | **主线 / 当前完整版** | 1.1.1 (4) | `v1.1.1-full` | `zongyi-1.1.1-full.apk` |
+| `main` | **主线 / 当前完整版** | 1.1.2 (5)（待发布） | `v1.1.2-full`（待发布） | `zongyi-1.1.2-full.apk` |
 | `feature/1.0.0` | 历史无广告发布线 | 1.0.0 (1) | `v1.0.0-full` | `zongyi-1.0.0-full.apk` |
 | `feature/ads` | 广告版（原 `feature/1.0.1`） | 1.0.1 (2) | `v1.0.1-ads` | `zongyi-1.0.1-ads.apk` |
 
