@@ -4,7 +4,7 @@
 
 ```text
 e0d2ddf
-├── feature/1.0.0 ──no-ff 合并──> main（主线，当前 1.1.0-full）
+├── feature/1.0.0 ──no-ff 合并──> main（主线，当前 1.1.1-full）
 └── feature/1.0.1 ──重命名──> feature/ads（广告版，独立产品线）
 ```
 
@@ -15,7 +15,7 @@ e0d2ddf
 | 项目 | `main` | `feature/1.0.0` | `feature/ads` |
 |---|---|---|---|
 | 定位 | 主线 / 当前完整版 | 历史无广告发布线 | 广告版（原 `feature/1.0.1`） |
-| versionCode / versionName | 3 / 1.1.0 | 1 / 1.0.0 | 2 / 1.0.1 |
+| versionCode / versionName | 4 / 1.1.1 | 1 / 1.0.0 | 2 / 1.0.1 |
 | 广告 | 无 | 无 | Adsterra Direct Link：开屏全屏 + 详情页 banner（WebView） |
 | 应用内更新 | 无 | 无 | 有（Gitee `update.json` 零服务端方案） |
 | 直播 / 赛事 / 回看 | 有 | 有 | 无 |
@@ -24,8 +24,8 @@ e0d2ddf
 | AI 能力 | AppFunctions + HTTP 桥完整 | 完整 | 精简 |
 | Jsoup | 本地重定位版 | 本地重定位版 | 官方 `org.jsoup:1.18.3` |
 | 离线缓存 / 长按倍速 | 有 | 无 | 无 |
-| Release tag | `v1.1.0-full` | `v1.0.0-full` | `v1.0.1-ads` |
-| APK 资产 | `zongyi-1.1.0-full.apk` | `zongyi-1.0.0-full.apk` | `zongyi-1.0.1-ads.apk` |
+| Release tag | `v1.1.1-full` | `v1.0.0-full` | `v1.0.1-ads` |
+| APK 资产 | `zongyi-1.1.1-full.apk` | `zongyi-1.0.0-full.apk` | `zongyi-1.0.1-ads.apk` |
 
 ## 隔离规则（必须遵守）
 
@@ -37,6 +37,6 @@ e0d2ddf
 
 ## 推荐
 
-- 完整能力 / 新版本 → `main` / `v1.1.0-full`
+- 完整能力 / 新版本 → `main` / `v1.1.1-full`
 - 历史无广告包 → `feature/1.0.0` / `v1.0.0-full`
 - 广告变现 → `feature/ads` / `v1.0.1-ads`

@@ -15,8 +15,8 @@ android {
         applicationId = "com.zongyi.box"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.1.1"
     }
 
     // 签名口令不落仓库：从本地 keystore.properties 或环境变量读取。

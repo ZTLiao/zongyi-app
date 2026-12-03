@@ -7,7 +7,7 @@
 | **AppFunctions（Android MCP）** | Google 官方规范（`androidx.appfunctions`） | Android 16+ 设备上的系统 AI Agent（Gemini 等），进程内调用 | 随 App 安装自动注册，无需开关 |
 | **HTTP 桥** | MCP 风格 REST（tools/list + tools/call） | 本机或局域网内任意 AI / 调试工具 | 需在「我的 → AI 接入」手动开启 |
 
-> 本文档对应主线 `main` 1.1.0 完整版。`feature/ads` 广告线保留接口但能力集为 1.0.1 精简版，不以此为完整清单。
+> 本文档对应主线 `main` 1.1.1 完整版。`feature/ads` 广告线保留接口但能力集为 1.0.1 精简版，不以此为完整清单。
 
 ---
 
@@ -67,7 +67,7 @@ POST /appfunction/call   # 调用功能（≈ MCP tools/call）
 {
   "protocol": "appfunction-mcp/1",
   "app": "ZongYiBox",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "functions": [
     { "name": "search", "title": "搜索节目", "desc": "…",
       "params": [ {"name":"kw","required":true,"desc":"搜索关键词"}, … ] },

@@ -1,7 +1,7 @@
 # 综艺盒子（ZongYiBox）
 
-> **当前主线：`main` — 无广告完整版 `1.1.0`（versionCode 3）。**
-> 最新完整版 Release：`v1.1.0-full` / `zongyi-1.1.0-full.apk`。广告版在独立分支 `feature/ads`，不参与主线合并。
+> **当前主线：`main` — 无广告完整版 `1.1.1`（versionCode 4）。**
+> 最新完整版 Release：`v1.1.1-full` / `zongyi-1.1.1-full.apk`。广告版在独立分支 `feature/ads`，不参与主线合并。
 
 综艺追更/播放 Android 客户端。纯原生 Kotlin 实现，不执行站点脚本，不使用广告 SDK。
 
@@ -30,7 +30,7 @@
 
 | 分支 | 定位 | 最新版本 | Release tag | APK 资产 |
 |---|---|---|---|---|
-| `main` | **主线 / 当前完整版** | 1.1.0 (3) | `v1.1.0-full` | `zongyi-1.1.0-full.apk` |
+| `main` | **主线 / 当前完整版** | 1.1.1 (4) | `v1.1.1-full` | `zongyi-1.1.1-full.apk` |
 | `feature/1.0.0` | 历史无广告发布线 | 1.0.0 (1) | `v1.0.0-full` | `zongyi-1.0.0-full.apk` |
 | `feature/ads` | 广告版（原 `feature/1.0.1`） | 1.0.1 (2) | `v1.0.1-ads` | `zongyi-1.0.1-ads.apk` |
 

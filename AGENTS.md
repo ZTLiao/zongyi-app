@@ -13,13 +13,13 @@
 
 ```text
 e0d2ddf
-├── feature/1.0.0 ──no-ff 合并──> main（主线，当前 1.1.0-full）
+├── feature/1.0.0 ──no-ff 合并──> main（主线，当前 1.1.1-full）
 └── feature/1.0.1 ──重命名──> feature/ads（广告版，独立产品线）
 ```
 
 | 分支 | 定位 | 当前版本 | 能否发 Release |
 |---|---|---|---|
-| `main` | 主线完整版，无广告；含直播/TV/CrashGuard/完整 AI/离线缓存/长按倍速 | 1.1.0 (3) | ✅ 唯一发布源 |
+| `main` | 主线完整版，无广告；含直播/TV/CrashGuard/完整 AI/离线缓存/长按倍速 | 1.1.1 (4) | ✅ 唯一发布源 |
 | `feature/1.0.0` | 历史无广告发布线，已合并进 main | 1.0.0 (1) | ⚠️ 仅历史 tag，不再新增 |
 | `feature/ads` | 广告版（原 `feature/1.0.1`），功能精简 | 1.0.1 (2) | ❌ **禁止打包/发布** |
 
@@ -34,7 +34,7 @@ e0d2ddf
 ## 2. 发布边界（重点：广告分支不要打包 Release）
 
 ### 允许
-- 从 `main` 打无广告完整版：`v1.1.0-full` / `zongyi-1.1.0-full.apk`。
+- 从 `main` 打无广告完整版：`v1.1.1-full` / `zongyi-1.1.1-full.apk`。
 - 历史保留：`v1.0.0-full` / `zongyi-1.0.0-full.apk`。
 
 ### 禁止
@@ -87,7 +87,8 @@ e0d2ddf
 
 | Tag | 分支 | 资产 | 状态 |
 |---|---|---|---|
-| `v1.1.0-full` | `main` | `zongyi-1.1.0-full.apk` | 当前完整版 |
+| `v1.1.0-full` | `main` | `zongyi-1.1.0-full.apk` | 历史完整版 |
+| `v1.1.1-full` | `main` | `zongyi-1.1.1-full.apk` | 当前完整版 |
 | `v1.0.0-full` | `feature/1.0.0` | `zongyi-1.0.0-full.apk` | 历史 |
 | `v1.0.1-ads` | `feature/ads` | `zongyi-1.0.1-ads.apk` | 历史，**不再打包** |
 

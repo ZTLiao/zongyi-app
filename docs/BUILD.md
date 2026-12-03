@@ -23,7 +23,7 @@
 app/build/outputs/apk/release/app-release.apk
 ```
 
-发布时按分支重命名：主线为 `zongyi-1.1.0-full.apk`，广告版为 `zongyi-1.0.1-ads.apk`。
+发布时按分支重命名：主线为 `zongyi-1.1.1-full.apk`，广告版为 `zongyi-1.0.1-ads.apk`。
 
 ## 签名
 
@@ -48,7 +48,7 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 
 ## 分支提示
 
-- `main`：主线，当前完整版 1.1.0，发布 `v1.1.0-full`。
+- `main`：主线，当前完整版 1.1.1，发布 `v1.1.1-full`。
 - `feature/1.0.0`：历史无广告发布线，对应 `v1.0.0-full`。
 - `feature/ads`：广告版（原 `feature/1.0.1`），对应 `v1.0.1-ads`，禁止并入 main。
 
