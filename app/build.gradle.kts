@@ -16,8 +16,8 @@ android {
         // 23 = Android 6.0：GSYVideoPlayer 14 的最低要求，覆盖绝大多数仍在用的平板。
         minSdk = 23
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.1.2"
+        versionCode = 6
+        versionName = "1.2.0"
     }
 
     // 签名口令不落仓库：从本地 keystore.properties 或环境变量读取。

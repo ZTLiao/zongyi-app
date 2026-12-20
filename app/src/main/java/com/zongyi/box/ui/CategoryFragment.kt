@@ -54,6 +54,10 @@ class CategoryFragment : Fragment() {
     )
     // 猴影工坊（Astro SSR）分类
     private val catsMf = ParserMonkey.categories
+    // Omofun动漫（苹果CMS the4）：/type/{cat}.html 分类号
+    private val catsOmo = listOf(
+        "日漫" to 1, "国漫" to 2, "美漫" to 3, "特摄" to 4, "动画" to 5, "剧场" to 24
+    )
     private val sorts = listOf("按更新" to "time", "按人气" to "hits", "按评分" to "score")
     private val years = listOf(
         "全部" to "", "2026" to "2026", "2025" to "2025", "2024" to "2024",
@@ -172,6 +176,7 @@ class CategoryFragment : Fragment() {
             Src.DY555 -> cats555
             Src.TBL -> catsTbl
             Src.MF -> catsMf
+            Src.OMO -> catsOmo
         }
 
     /** 筛选行：盒子源=排序/年份；555 源=动态精细筛选；蓝光源=子分类；猴影源=类型/年代/排序 */

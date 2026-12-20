@@ -24,6 +24,8 @@ class App : Application(), ImageLoaderFactory, AppFunctionConfiguration.Provider
         // 各初始化相互独立、逐项兜底：任何一项失败都不影响启动
         runCatching { HttpCache.init(this) }
         runCatching { DomainStore.init(this) }
+        // hash↔Int ID 映射（Omofun 等 hash ID 站源，历史/收藏反查需要）
+        runCatching { com.zongyi.box.data.HashId.init(this) }
         runCatching { SourceHealth.init(this) }
         // 直播源：恢复上次可用域名与地址发布页发现的镜像
         runCatching { LiveApi.init(this) }

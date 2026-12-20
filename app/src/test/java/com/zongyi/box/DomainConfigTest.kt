@@ -46,9 +46,11 @@ class DomainConfigTest {
         val suffixes = field.get(SmartDns) as List<String>
 
         // 内容站主域
-        listOf("ijujizy.com", "5k35.top", "touhaos.top", "monkey-flix.com").forEach { domain ->
+        listOf("ijujizy.com", "5k35.top", "touhaos.top", "monkey-flix.com", "omofuna.com").forEach { domain ->
             assertTrue("DoH 必须覆盖内容站主域: $domain", suffixes.contains(domain))
         }
+        // Omofun 图片/静态 CDN
+        assertTrue("DoH 必须覆盖 Omofun 图片 CDN: cfhls.top", suffixes.contains("cfhls.top"))
         // 播放 CDN（新旧都要，历史资源可能仍指向旧 CDN；ffzy-plays 为猴影工坊境外 CDN）
         listOf("cdnlz28.com", "lzcdn28.com", "ffzy-plays.com").forEach { domain ->
             assertTrue("DoH 必须覆盖播放 CDN: $domain", suffixes.contains(domain))

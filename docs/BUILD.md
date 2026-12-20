@@ -23,7 +23,7 @@
 app/build/outputs/apk/release/app-release.apk
 ```
 
-发布时按分支重命名：主线为 `zongyi-1.1.2-full.apk`，广告版为 `zongyi-1.0.1-ads.apk`。
+发布时按分支重命名：主线为 `zongyi-1.2.0-full.apk`，广告版为 `zongyi-1.0.1-ads.apk`。
 
 ## 签名
 
@@ -40,6 +40,7 @@ app/build/outputs/apk/release/app-release.apk
 
 ```bash
 apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
 ```
 
 ## 关于 Gradle 目录
@@ -48,8 +49,8 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 
 ## 分支提示
 
-- `main`：主线，当前完整版 1.1.2（待发布），对应 `v1.1.2-full`；已发布版本为 1.1.1 / `v1.1.1-full`。
+- `main`：主线，当前完整版 1.2.0（待发布），对应 `v1.2.0-full`；已发布版本为 1.1.2 / `v1.1.2-full`、1.1.1 / `v1.1.1-full`。
 - `feature/1.0.0`：历史无广告发布线，对应 `v1.0.0-full`。
-- `feature/ads`：广告版（原 `feature/1.0.1`），对应 `v1.0.1-ads`，禁止并入 main。
+- `feature/ads`：广告版（原 `feature/1.0.1`），对应 `v1.0.1-ads`，禁止并入 main，禁止打包 Release。
 
 详见 [BRANCHES.md](BRANCHES.md) 与 [RELEASES.md](RELEASES.md)。

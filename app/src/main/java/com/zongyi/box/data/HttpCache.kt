@@ -62,6 +62,24 @@ object HttpCache {
         }
     }
 
+    /**
+     * 加载指定 URL 集合的缓存内容（用于本地搜索兜底：站点在线搜索被验证码拦截时，
+     * 从已缓存的首页/分类页里过滤）。返回 url->html 的命中项。
+     */
+    suspend fun loadAll(urls: List<String>): Map<String, String> = withContext(Dispatchers.IO) {
+        if (!::dir.isInitialized) return@withContext emptyMap()
+        val out = LinkedHashMap<String, String>()
+        urls.forEach { url ->
+            try {
+                val f = File(dir, key(url))
+                if (f.exists() && f.length() > 0) out[url] = f.readText()
+            } catch (_: Exception) {
+                // 单条失败不影响其它
+            }
+        }
+        out
+    }
+
     /** 请求成功后写入（调用方保证已在 IO 线程），超限时按最旧淘汰 */
     fun save(url: String, html: String) {
         if (!::dir.isInitialized) return

@@ -6,6 +6,7 @@ package com.zongyi.box.data
  * - DY555 555影视（www.5k35.top，mxone 标准模板）
  * - TBL 蓝光影院（touhaos.top，myui 模板）
  * - MF 猴影工坊（monkey-flix.com，Astro SSR + MacCMS 数据）
+ * - OMO Omofun 动漫（www.omofuna.com，苹果CMS the4 模板，hash ID）
  *
  * 每个源携带候选域名列表：当前域名不可访问时自动切换到下一个
  * （见 SiteApi.getHtml），切换结果由 DomainStore 持久化，下次启动直接用可用域名。
@@ -47,6 +48,12 @@ enum class Src(
         "https://monkey-flix.com",
         listOf("https://monkey-flix.com", "https://www.monkey-flix.com"),
         listOf("/watch/", "astro-"),
+    ),
+    OMO(
+        "omo", "Omofun动漫",
+        "https://www.omofuna.com",
+        listOf("https://www.omofuna.com", "https://omofuna.com"),
+        listOf("/anime/", "Omofun"),
     );
 
     /** 当前生效域名（可能被故障切换/持久化覆盖） */

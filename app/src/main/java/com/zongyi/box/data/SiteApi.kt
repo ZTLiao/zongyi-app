@@ -116,6 +116,7 @@ object SiteApi {
             Src.DY555 -> Src.DY555.base + "/"
             Src.TBL -> Src.TBL.base + "/"
             Src.MF -> Src.MF.base + "/"
+            Src.OMO -> Src.OMO.base + "/"
         }
         HttpCache.loadFresh(url, ttlMs)?.let { cached ->
             val data = when (src) {
@@ -123,6 +124,7 @@ object SiteApi {
                 Src.DY555 -> Parser55.parseHome(cached)
                 Src.TBL -> ParserTouhaos.parseHome(cached)
                 Src.MF -> ParserMonkey.parseHome(cached)
+                Src.OMO -> ParserOmo.parseHome(cached)
             }
             Log.i(TAG, "首页[${src.label}] 缓存秒开 ${System.currentTimeMillis() - t0}ms")
             return@withContext data
@@ -132,6 +134,7 @@ object SiteApi {
             Src.DY555 -> Parser55.parseHome(getHtml(Src.DY555.base + "/"))
             Src.TBL -> ParserTouhaos.parseHome(getHtml(Src.TBL.base + "/"))
             Src.MF -> ParserMonkey.parseHome(getHtml(Src.MF.base + "/"))
+            Src.OMO -> ParserOmo.parseHome(getHtml(Src.OMO.base + "/"))
         }
         Log.i(TAG, "首页[${src.label}] 网络加载 ${System.currentTimeMillis() - t0}ms")
         data
@@ -146,6 +149,7 @@ object SiteApi {
             Src.DY555 -> Parser55.typeUrl(cat)
             Src.TBL -> ParserTouhaos.categoryUrl(cat, page)
             Src.MF -> ParserMonkey.browseUrl(cat, page)
+            Src.OMO -> ParserOmo.categoryUrl(cat, page)
         }
         return withContext(Dispatchers.Default) {
             val cached = HttpCache.loadFresh(url, ttlMs)
@@ -154,12 +158,14 @@ object SiteApi {
                 Src.DY555 -> Parser55.parsePage(cached, page)
                 Src.TBL -> ParserTouhaos.parsePage(cached, page)
                 Src.MF -> ParserMonkey.parsePage(cached, page)
+                Src.OMO -> ParserOmo.parsePage(cached, page)
             }
             when (src) {
                 Src.JUZI -> Parser.parsePage(getHtml(url), page)
                 Src.DY555 -> Parser55.parsePage(getHtml(url), page)
                 Src.TBL -> ParserTouhaos.parsePage(getHtml(url), page)
                 Src.MF -> ParserMonkey.parsePage(getHtml(url), page)
+                Src.OMO -> ParserOmo.parsePage(getHtml(url), page)
             }
         }
     }
@@ -225,8 +231,35 @@ object SiteApi {
                     if (ParserMonkey.isSearchEmpty(html)) PageData(emptyList(), 1, 1)
                     else ParserMonkey.parsePage(html, 1)
                 }
+                // Omofun 在线搜索被站点验证码拦截 → 从已缓存的首页/分类页本地过滤兜底
+                Src.OMO -> searchOmoLocal(encoded)
             }
         }
+    }
+
+    /**
+     * Omofun 本地搜索兜底：站点 /search/ 被验证码拦截，在线搜索不可用。
+     * 从已缓存的首页 + 各分类页里解析条目，按标题/主演匹配关键词。
+     * 只搜索用户已浏览过而缓存下来的页面，属诚实降级（不发起无效请求、不返回假数据）。
+     */
+    private suspend fun searchOmoLocal(encodedKw: String): PageData = withContext(Dispatchers.Default) {
+        val kw = runCatching { java.net.URLDecoder.decode(encodedKw, "UTF-8") }.getOrDefault(encodedKw)
+        if (kw.isBlank()) return@withContext PageData(emptyList(), 1, 1)
+        // 缓存 URL 集合：首页 + 全部分类页（第 1 页）
+        val cats = listOf(1, 2, 3, 4, 5, 24)
+        val urls = listOf(Src.OMO.base + "/") + cats.map { ParserOmo.categoryUrl(it) }
+        val cached = HttpCache.loadAll(urls)
+        val all = mutableListOf<VodItem>()
+        cached.forEach { (url, html) ->
+            val items = if (url.endsWith("/")) ParserOmo.parseHome(html).let { h ->
+                h.banner + h.sections.flatMap { it.items }
+            } else ParserOmo.parsePage(html, 1).items
+            all.addAll(items)
+        }
+        val matched = all.distinctBy { it.id }.filter { item ->
+            item.title.contains(kw, ignoreCase = true) || item.actors.contains(kw, ignoreCase = true)
+        }
+        PageData(matched, 1, 1)
     }
 
     /** 详情（含全部线路×分集，按来源）。ttlMs 同 home() */
@@ -237,6 +270,7 @@ object SiteApi {
             Src.DY555 -> Parser55.detailUrl(id)
             Src.TBL -> ParserTouhaos.detailUrl(id)
             Src.MF -> ParserMonkey.detailUrl(id)
+            Src.OMO -> ParserOmo.detailUrl(id)
         }
         return withContext(Dispatchers.Default) {
             val cached = HttpCache.loadFresh(url, ttlMs)
@@ -246,6 +280,7 @@ object SiteApi {
                     Src.DY555 -> Parser55.parseDetail(cached, id)
                     Src.TBL -> ParserTouhaos.parseDetail(cached, id)
                     Src.MF -> ParserMonkey.parseDetail(cached, id)
+                    Src.OMO -> ParserOmo.parseDetail(cached, id)
                 }
                 Log.i(TAG, "详情[$id] 缓存秒开 ${System.currentTimeMillis() - t0}ms")
                 return@withContext d
@@ -255,6 +290,7 @@ object SiteApi {
                 Src.DY555 -> Parser55.parseDetail(getHtml(url), id)
                 Src.TBL -> ParserTouhaos.parseDetail(getHtml(url), id)
                 Src.MF -> ParserMonkey.parseDetail(getHtml(url), id)
+                Src.OMO -> ParserOmo.parseDetail(getHtml(url), id)
             }
             Log.i(TAG, "详情[$id] 网络加载 ${System.currentTimeMillis() - t0}ms")
             d
@@ -316,6 +352,12 @@ object SiteApi {
                         prevNid = line.episodes.getOrNull(idx - 1)?.nid,
                         nextNid = line.episodes.getOrNull(idx + 1)?.nid,
                     )
+                }
+                Src.OMO -> {
+                    // player_aaaa(encrypt=1 为 URL percent 编码，ParserOmo 专用解码)
+                    val html = getHtml(ParserOmo.playUrl(id, sid, nid))
+                    ParserOmo.parsePlayPage(html, nid) ?: throw IllegalStateException(
+                        "未能从播放页提取视频地址 (src=${src.key} id=$id sid=$sid nid=$nid)")
                 }
             }
         }

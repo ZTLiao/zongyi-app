@@ -1,5 +1,16 @@
 # 版本变更记录
 
+## 1.2.0-full（2026-12-20）
+
+发布分支：`main`　Tag：`v1.2.0-full`　APK：`zongyi-1.2.0-full.apk`
+
+- **新增站源 Omofun动漫（www.omofuna.com）**：苹果CMS the4 模板，接入首页/分类（`/type/`）/详情/播放/本地搜索全链路。
+- 新增 `HashId` 映射层：将 Omofun 的 24 位 hash ID 双向映射为 Int，兼容既有 Int ID 数据模型、历史与收藏（无需改动 4 个既有源）。
+- 新增 `ParserOmo`：适配 the4 模板混淆类名（只依赖 href/title/data-original），播放页 `encrypt=1` 的 URL percent 编码（含 `%uXXXX` 中文）专用解码。
+- Omofun 在线搜索被站点验证码拦截，改用本地缓存搜索兜底（首页+分类页已缓存内容按标题/主演过滤）；分类页走 `/type/`（`/show/` 为 JS 空壳）。
+- DoH 优先解析新增 `omofuna.com`、`cfhls.top`（图片/静态 CDN）。
+- 新增 `ParserOmoTest` 回归测试（8 用例）+ `DomainConfigTest` 扩展守护。
+
 ## 1.1.2-full（2026-12-20）
 
 发布分支：`main`　Tag：`v1.1.2-full`　APK：`zongyi-1.1.2-full.apk`
