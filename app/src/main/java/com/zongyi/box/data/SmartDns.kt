@@ -20,8 +20,20 @@ import java.util.concurrent.TimeUnit
  */
 object SmartDns : Dns {
 
-    /** 优先走 DoH 的站点主域（含全部子域名） */
-    private val dohFirstSuffixes = listOf("ijujizy.com", "5k35.top")
+    /**
+     * 优先走 DoH 的站点主域与播放 CDN（含全部子域名）。
+     *
+     * 覆盖：
+     * - 内容站主域：ijujizy.com / 5k35.top / touhaos.top / monkey-flix.com
+     * - 播放 CDN：cdnlz28.com / lzcdn28.com（m3u8 与 ts 分片，被污染会直接导致播放失败）
+     *
+     * 这些域名一旦被运营商 DNS 污染到假 IP，表现为"资源访问不了/视频转圈"；
+     * DoH 拿真实 IP 后直连，可绕过污染。DoH 全失败时 lookup() 会回退系统 DNS，不影响可用性。
+     */
+    private val dohFirstSuffixes = listOf(
+        "ijujizy.com", "5k35.top", "touhaos.top", "monkey-flix.com",
+        "cdnlz28.com", "lzcdn28.com",
+    )
 
     private const val TTL_MS = 60_000L
 

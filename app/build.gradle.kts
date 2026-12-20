@@ -13,7 +13,8 @@ android {
 
     defaultConfig {
         applicationId = "com.zongyi.box"
-        minSdk = 24
+        // 23 = Android 6.0：GSYVideoPlayer 14 的最低要求，覆盖绝大多数仍在用的平板。
+        minSdk = 23
         targetSdk = 34
         versionCode = 5
         versionName = "1.1.2"
@@ -39,6 +40,10 @@ android {
                 storePassword = storePass
                 keyAlias = alias
                 keyPassword = keyPass
+                // v1（JAR 签名）必须保留：Android 7.0 以下只认 v1，
+                // 仅 v2 签名的包在这些平板上会直接报“未安装应用”。
+                isV1SigningEnabled = true
+                isV2SigningEnabled = true
             }
         }
     }

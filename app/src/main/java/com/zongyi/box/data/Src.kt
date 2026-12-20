@@ -22,8 +22,12 @@ enum class Src(
 ) {
     JUZI(
         "jz", "综艺盒子",
+        // m. 仍作入口（301 → wap.，OkHttp 自动跟随，内容与 wap. 完全一致）。
+        // 候选域名只保留移动版：wap. 是 m. 的现行落地域名，m. -> wap. 均可解析 vr 模板。
+        // 旧候选 www. / 裸域会 301 到 PC 版 v.ijujizy.com（section.mod 结构，解析器不兼容），
+        // 故障切换到它们会得到"能打开但解析为空"的假成功，故移除。
         "https://m.ijujizy.com",
-        listOf("https://m.ijujizy.com", "https://www.ijujizy.com", "https://ijujizy.com"),
+        listOf("https://m.ijujizy.com", "https://wap.ijujizy.com"),
         listOf("vrdetail", "vrplay", "vrartdetail"),
     ),
     DY555(

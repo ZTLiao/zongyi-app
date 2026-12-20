@@ -34,7 +34,7 @@ app/build/outputs/apk/release/app-release.apk
 - `keyAlias`
 - `keyPassword`
 
-四项齐全时生成已签名 release；缺失时生成 `app-release-unsigned.apk`（debug 不受影响）。签名文件 `zongyibox.jks` 与口令严禁提交。
+四项齐全时生成已签名 release；缺失时生成 `app-release-unsigned.apk`（debug 不受影响）。签名同时启用 **v1（JAR signing）+ v2**，覆盖 Android 7.0 以下只认 v1 的设备；证书与历史版本一致，可直接覆盖升级。签名文件 `zongyibox.jks` 与口令严禁提交。
 
 验证签名：
 

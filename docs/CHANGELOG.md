@@ -8,6 +8,11 @@
 - 补充 `supports-screens` 大屏声明（small/normal/large/xlarge + anyDensity）。
 - `sw600dp` 平板放开为系统方向，避免横屏平板/键盘底座设备被强制竖屏；手机与 TV 方向策略不变。
 - 新增 `TabletCompatManifestTest`，守护上述兼容性声明不被回退。
+- 签名配置启用 v1（JAR signing）+ v2 双签名，兼容 Android 7.0 以下只认 v1 的设备。
+- `minSdk` 由 24 降至 23（Android 6.0）：GSYVideoPlayer 14 的最低要求，扩大老平板/车机覆盖范围。
+- 修复站源资源大面积访问不了：综艺盒子的 `www.`/裸域已跳转 PC 版 `v.ijujizy.com`（结构不兼容、解析为空），从候选域名移除；加入现行移动版 `wap.ijujizy.com` 作为故障切换目标。
+- 修复播放失败：DoH 优先解析扩展至播放 CDN `cdnlz28.com`/`lzcdn28.com` 及蓝光影院/猴影工坊主域，防运营商 DNS 污染导致 m3u8/分片解析到假 IP。
+- 新增 `DomainConfigTest`，守护候选域名不含 PC 版陷阱、DoH 覆盖全部内容站与播放 CDN。
 
 ## 1.1.1-full（2026-12-03）
 
