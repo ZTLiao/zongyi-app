@@ -49,9 +49,15 @@ class DomainConfigTest {
         listOf("ijujizy.com", "5k35.top", "touhaos.top", "monkey-flix.com").forEach { domain ->
             assertTrue("DoH 必须覆盖内容站主域: $domain", suffixes.contains(domain))
         }
-        // 播放 CDN（新旧都要，历史资源可能仍指向旧 CDN）
-        listOf("cdnlz28.com", "lzcdn28.com").forEach { domain ->
+        // 播放 CDN（新旧都要，历史资源可能仍指向旧 CDN；ffzy-plays 为猴影工坊境外 CDN）
+        listOf("cdnlz28.com", "lzcdn28.com", "ffzy-plays.com").forEach { domain ->
             assertTrue("DoH 必须覆盖播放 CDN: $domain", suffixes.contains(domain))
         }
+        // 封面图域名（如 fffgood.com）不能 DoH 优先：其 DoH A 记录为 0.0.0.0，
+        // 强行优先会让封面全裂。此断言防止未来误加。
+        assertFalse(
+            "封面域名 DoH A 记录为 0.0.0.0，不能加入 DoH 优先列表",
+            suffixes.any { it == "fffgood.com" }
+        )
     }
 }

@@ -25,14 +25,18 @@ object SmartDns : Dns {
      *
      * 覆盖：
      * - 内容站主域：ijujizy.com / 5k35.top / touhaos.top / monkey-flix.com
-     * - 播放 CDN：cdnlz28.com / lzcdn28.com（m3u8 与 ts 分片，被污染会直接导致播放失败）
+     * - 播放 CDN：cdnlz28.com / lzcdn28.com / ffzy-plays.com（m3u8 与 ts 分片，
+     *   被污染会直接导致播放失败；ffzy-plays 是猴影工坊的境外 CDN，国内 DNS 易污染）
      *
      * 这些域名一旦被运营商 DNS 污染到假 IP，表现为"资源访问不了/视频转圈"；
      * DoH 拿真实 IP 后直连，可绕过污染。DoH 全失败时 lookup() 会回退系统 DNS，不影响可用性。
+     *
+     * 注意：只加播放/内容域名，不加封面图域名（如 fffgood.com 的 DoH A 记录为 0.0.0.0，
+     * 强行 DoH 优先反而会让封面全裂；封面走系统 DNS 优先更稳，失败才 DoH 兜底）。
      */
     private val dohFirstSuffixes = listOf(
         "ijujizy.com", "5k35.top", "touhaos.top", "monkey-flix.com",
-        "cdnlz28.com", "lzcdn28.com",
+        "cdnlz28.com", "lzcdn28.com", "ffzy-plays.com",
     )
 
     private const val TTL_MS = 60_000L
