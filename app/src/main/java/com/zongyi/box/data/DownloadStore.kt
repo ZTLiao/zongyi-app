@@ -30,11 +30,20 @@ object DownloadStore {
     private const val FILE = "downloads.json"
     private val gson = Gson()
 
-    /** 缓存目录：filesDir/videos/<key>/ */
-    fun dirOf(ctx: Context, srcKey: String, vodId: Int, sid: Int, nid: Int): File {
+    /** 缓存目录：filesDir/videos/<片名>/<key>/ —— 同一部剧的多集收进同一片名文件夹 */
+    fun dirOf(
+        ctx: Context,
+        srcKey: String, vodId: Int, sid: Int, nid: Int,
+        title: String = "",
+    ): File {
         val key = "${srcKey}_${vodId}_${sid}_${nid}"
-        return File(File(ctx.filesDir, "videos"), key)
+        val showDir = sanitizeDirName(title.ifBlank { "未命名" })
+        return File(File(File(ctx.filesDir, "videos"), showDir), key)
     }
+
+    /** 目录名清洗：替换文件系统非法字符，去掉首尾空白与点 */
+    private fun sanitizeDirName(name: String): String =
+        name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trim('.').ifBlank { "未命名" }
 
     /** 播放列表文件（缓存完成的标志） */
     fun playlistOf(dir: File): File = File(dir, "local.m3u8")

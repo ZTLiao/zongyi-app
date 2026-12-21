@@ -267,7 +267,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun play() {
         // 离线播放：直接播本地缓存播放列表，零网络
         offlinePlaylist?.let { path ->
-            startStream("file://$path", "缓存")
+            verifyLocalPlaylist(path)
+            startStream("file://$path", "缓存", offline = true)
             switching = false
             return
         }
@@ -310,6 +311,40 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 离线播放前校验本地播放列表：任何行都不应含 http(s) 地址。
+     * 分片与密钥下载时已改写为相对路径本地文件，若发现 http 地址说明
+     * 该缓存不完整（老版本产物或分片缺失），此时播放仍会继续，
+     * 但日志会记录，便于定位"离线播放却走了网络"的问题。
+     */
+    private fun verifyLocalPlaylist(path: String) {
+        runCatching {
+            val file = java.io.File(path)
+            if (!file.exists()) {
+                android.util.Log.w("ZongYiBox", "离线播放列表不存在: $path")
+                return
+            }
+            val remoteLines = file.readLines().count {
+                val t = it.trim()
+                t.startsWith("http://") || t.startsWith("https://")
+            }
+            if (remoteLines > 0) {
+                android.util.Log.w(
+                    "ZongYiBox",
+                    "离线播放列表含 $remoteLines 个网络地址（缓存可能不完整），播放将回落在线加载"
+                )
+                uiHandler.post {
+                    Toast.makeText(
+                        this, "该缓存包含 $remoteLines 个在线分片，部分内容需联网加载",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } else {
+                android.util.Log.i("ZongYiBox", "离线播放列表校验通过：全部为本地分片")
+            }
+        }
+    }
+
     /** 下一集（当前线路）；无则返回 null */
     private fun nextEpisode(): Episode? {
         val src = detail?.source(sid) ?: return null
@@ -318,12 +353,17 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetTextI18n")
-    private fun startStream(url: String, from: String) {
+    private fun startStream(url: String, from: String, offline: Boolean = false) {
         val p: StandardGSYVideoPlayer = b.player
-        // 请求头伪装成浏览器；站点 m3u8 无 Referer 校验，直接播放
-        p.setUp(url, false, null as java.io.File?, BrowserHeaders.media(), title)
+        if (offline) {
+            // 本地播放列表：不注入任何网络请求头，分片与密钥均按相对路径从本地读
+            p.setUp(url, false, null as java.io.File?, emptyMap<String, String>(), title)
+        } else {
+            // 请求头伪装成浏览器；站点 m3u8 无 Referer 校验，直接播放
+            p.setUp(url, false, null as java.io.File?, BrowserHeaders.media(), title)
+        }
         currentUrl = url
-        android.util.Log.i("ZongYiBox", "startStream url=$url")
+        android.util.Log.i("ZongYiBox", "startStream url=$url offline=$offline")
         // 断点续播：首次进入时定位到上次观看位置
         p.setSeekOnStart(if (!resumed) resumePos() else 0)
         p.setSpeed(speeds[speedIndex])
@@ -430,9 +470,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun gotoEpisode(offset: Int, silent: Boolean = false) {
-        // 离线播放只缓存了单集，没有上下集（播完的自动连播也停在这里）
+        // 离线播放：上下集只在同一部剧的已缓存剧集之间切换，全程本地，不触发网络取流
         if (offlinePlaylist != null) {
-            if (!silent) Toast.makeText(this, "离线播放：请切换其他已缓存剧集", Toast.LENGTH_SHORT).show()
+            gotoOfflineEpisode(offset, silent)
             return
         }
         val src = currentSource() ?: return
@@ -442,6 +482,45 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         switchTo(target)
+    }
+
+    /**
+     * 离线播放时的上下集切换：只在【同一部剧已缓存的剧集】之间切换。
+     * 从 DownloadStore 已完成记录中按 srcKey+vodId 过滤同剧缓存，按集号排序，
+     * 找到当前集的上/下一条已缓存集，直接用其本地播放列表重新播放。
+     * 全程不触发 SiteApi.detail / SiteApi.stream / prepareStream，零网络。
+     */
+    private fun gotoOfflineEpisode(offset: Int, silent: Boolean = false) {
+        val cached = DownloadStore.list(this)
+            .filter { it.srcKey == srcKey && it.vodId == vodId }
+            .sortedBy { it.nid }
+        if (cached.isEmpty()) {
+            if (!silent) Toast.makeText(this, "本地没有可切换的缓存剧集", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val currentIdx = cached.indexOfFirst { it.nid == nid }
+        val target = cached.getOrNull(currentIdx + offset)
+        if (target == null) {
+            if (!silent) {
+                Toast.makeText(
+                    this,
+                    if (offset > 0) "本地缓存已是最后一集" else "本地缓存已是第一集",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
+        val path = DownloadStore.playlistOf(java.io.File(target.dir)).absolutePath
+        if (!java.io.File(path).exists()) {
+            if (!silent) Toast.makeText(this, "该集缓存文件不存在，可能已被删除", Toast.LENGTH_SHORT).show()
+            return
+        }
+        nid = target.nid
+        offlinePlaylist = path
+        resumed = false   // 新集重新读取断点续播位置
+        switching = false
+        play()
+        if (!silent) Toast.makeText(this, "离线播放：${target.episodeName}", Toast.LENGTH_SHORT).show()
     }
 
     private fun showEpisodeSheet() {

@@ -83,7 +83,7 @@ object HlsDownloader {
         onProgress: (done: Int, total: Int) -> Unit,
     ): Result = coroutineScope {
         val base = URI(baseUrl)
-        val dir = DownloadStore.dirOf(ctx, srcKey, vodId, sid, nid)
+        val dir = DownloadStore.dirOf(ctx, srcKey, vodId, sid, nid, title)
         dir.mkdirs()
 
         // ---------- 解析分片与标签 ----------

@@ -27,6 +27,9 @@ class MineFragment : Fragment() {
     /** 最近一次列表结构快照（任务 key+状态 + 完成数），用于区分"仅进度变化"与"结构变化" */
     private var lastCacheSig = ""
 
+    /** 缓存分组展开状态（跨 reload 保留） */
+    private val expandedGroups = mutableSetOf<String>()
+
     private fun cacheSignature(): String {
         val t = com.zongyi.box.data.CacheManager.all().joinToString(",") { "${it.key}:${it.state}" }
         return "$t|${DownloadStore.list(requireContext()).size}"
@@ -215,23 +218,40 @@ class MineFragment : Fragment() {
                     })
             }
             showCache -> {
-                // 进行中/暂停/失败的任务在前，已完成的缓存记录在后。
+                // 进行中/暂停/失败的任务在前，已完成的缓存按片名分组展示（同部剧收进同组，可展开看各集）。
                 // 复用已挂载的适配器就地更新数据：进度回调很频繁，
                 // 每次都重建适配器会导致 ViewHolder 全量刷新、吞掉按钮点击
                 lastCacheSig = cacheSignature()
                 val tasks = com.zongyi.box.data.CacheManager.all()
                 val done = DownloadStore.list(ctx)
+                // 分组：同 片名+来源+vodId 归一组，按最近缓存时间排序
+                val groups = done
+                    .groupBy { "${it.title}|${it.srcKey}|${it.vodId}" }
+                    .map { (k, entries) ->
+                        CacheGroup(
+                            key = k,
+                            title = entries.first().title,
+                            cover = entries.first().cover,
+                            srcKey = entries.first().srcKey,
+                            entries = entries.sortedBy { it.createdAt }
+                        )
+                    }
+                    .sortedByDescending { it.entries.maxOf { e -> e.createdAt } }
                 b.tvEmpty.text = "暂无缓存\n播放页右上角「缓存」可下载本集，离线观看"
-                b.tvEmpty.visibility = if (tasks.isEmpty() && done.isEmpty()) View.VISIBLE else View.GONE
+                b.tvEmpty.visibility = if (tasks.isEmpty() && groups.isEmpty()) View.VISIBLE else View.GONE
                 val existing = b.rvMine.adapter as? CacheTabAdapter
                 if (existing != null) {
-                    existing.submit(tasks, done)
+                    existing.submit(tasks, groups, expandedGroups)
                 } else {
                     b.rvMine.adapter = CacheTabAdapter(
-                        tasks, done,
+                        tasks, groups, expandedGroups,
                         onPause = { com.zongyi.box.data.CacheManager.pause(it.key) },
                         onResume = { com.zongyi.box.data.CacheManager.resume(requireContext(), it.key) },
                         onDeleteTask = { com.zongyi.box.data.CacheManager.delete(requireContext(), it.key) },
+                        onToggleGroup = { key ->
+                            if (!expandedGroups.add(key)) expandedGroups.remove(key)
+                            reload()
+                        },
                         onOpen = { entry -> openOffline(ctx, entry) },
                         onRemove = { entry ->
                             DownloadStore.remove(ctx, entry)
@@ -324,19 +344,31 @@ class FavAdapter(
     }
 }
 
+/** 已完成缓存的剧分组：同 片名+来源+vodId 归一组 */
+data class CacheGroup(
+    val key: String,
+    val title: String,
+    val cover: String,
+    val srcKey: String,
+    val entries: List<DownloadStore.DownloadEntry>
+) {
+    val totalSizeBytes: Long get() = entries.sumOf { it.sizeBytes }
+}
+
 /**
- * 缓存页适配器：
- * - 进行中任务：进度条 + 暂停按钮，删除按钮 = 取消并删分片
- * - 已暂停任务：继续按钮，删除按钮 = 删分片
- * - 失败任务：重试按钮（断点续传），删除按钮 = 删分片
- * - 已完成缓存：点击离线播放，删除按钮删文件 + 记录
+ * 缓存页适配器（分组版）：
+ * - 顶部平铺：进行中/暂停/失败任务（进度条 + 暂停/继续/删除）
+ * - 下方按片名分组：组头显示剧名 + 集数 + 总大小，点击展开/收起各集
+ * - 展开的集行：点击离线播放，删除按钮删该集文件；组头长按删整部剧
  */
 class CacheTabAdapter(
     private var tasks: List<com.zongyi.box.data.CacheManager.Task>,
-    private var done: List<DownloadStore.DownloadEntry>,
+    private var groups: List<CacheGroup>,
+    private var expanded: MutableSet<String>,
     private val onPause: (com.zongyi.box.data.CacheManager.Task) -> Unit,
     private val onResume: (com.zongyi.box.data.CacheManager.Task) -> Unit,
     private val onDeleteTask: (com.zongyi.box.data.CacheManager.Task) -> Unit,
+    private val onToggleGroup: (String) -> Unit,
     private val onOpen: (DownloadStore.DownloadEntry) -> Unit,
     private val onRemove: (DownloadStore.DownloadEntry) -> Unit
 ) : RecyclerView.Adapter<CacheTabAdapter.VH>() {
@@ -344,14 +376,49 @@ class CacheTabAdapter(
     companion object {
         /** 局部刷新标记：只更新进度条/文字，不重绑按钮 */
         const val PAYLOAD_PROGRESS = "progress"
+        const val TYPE_TASK = 0
+        const val TYPE_GROUP = 1
+        const val TYPE_ENTRY = 2
     }
+
+    /** 行模型：任务 / 分组头 / 组内单集 */
+    private data class Row(
+        val type: Int,
+        val task: com.zongyi.box.data.CacheManager.Task? = null,
+        val group: CacheGroup? = null,
+        val entry: DownloadStore.DownloadEntry? = null
+    )
+
+    /** 由 tasks + groups + expanded 展开状态推导扁平行列表 */
+    private var rows: List<Row> = emptyList()
+
+    private fun rebuildRows() {
+        val r = mutableListOf<Row>()
+        r.addAll(tasks.map { Row(TYPE_TASK, task = it) })
+        for (g in groups) {
+            r.add(Row(TYPE_GROUP, group = g))
+            if (g.key in expanded) {
+                g.entries.forEach { r.add(Row(TYPE_ENTRY, entry = it)) }
+            }
+        }
+        rows = r
+    }
+
+    // 构造函数传入 tasks/groups 后立即构建 rows，否则首次进入缓存页 rows 为空 → 列表全空
+    init { rebuildRows() }
 
     inner class VH(val b: com.zongyi.box.databinding.ItemMineRowBinding) : RecyclerView.ViewHolder(b.root)
 
     /** 就地更新列表数据（任务增减/状态切换用），不重建适配器 */
-    fun submit(newTasks: List<com.zongyi.box.data.CacheManager.Task>, newDone: List<DownloadStore.DownloadEntry>) {
+    fun submit(
+        newTasks: List<com.zongyi.box.data.CacheManager.Task>,
+        newGroups: List<CacheGroup>,
+        newExpanded: MutableSet<String>
+    ) {
         tasks = newTasks
-        done = newDone
+        groups = newGroups
+        expanded = newExpanded
+        rebuildRows()
         notifyDataSetChanged()
     }
 
@@ -360,18 +427,24 @@ class CacheTabAdapter(
      * 按钮不重设监听——解决"下载中按钮点不动"的问题
      */
     fun updateProgress() {
-        for (i in tasks.indices) notifyItemChanged(i, PAYLOAD_PROGRESS)
+        for (i in rows.indices) {
+            if (rows[i].type == TYPE_TASK) notifyItemChanged(i, PAYLOAD_PROGRESS)
+        }
     }
+
+    override fun getItemViewType(pos: Int) = rows[pos].type
 
     override fun onBindViewHolder(h: VH, pos: Int, payloads: MutableList<Any>) {
         if (payloads.contains(PAYLOAD_PROGRESS)) {
-            val task = tasks.getOrNull(pos) ?: return
-            if (task.state == com.zongyi.box.data.CacheManager.State.RUNNING) {
-                h.b.pbTask.isIndeterminate = task.total <= 0
-                h.b.pbTask.progress = task.progressPct
-                h.b.tvTime.text =
-                    if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
+            val task = rows.getOrNull(pos)?.task
+            if (task == null || task.state != com.zongyi.box.data.CacheManager.State.RUNNING) {
+                onBindViewHolder(h, pos)  // 行已非任务/状态变了，退回全量绑定
+                return
             }
+            h.b.pbTask.isIndeterminate = task.total <= 0
+            h.b.pbTask.progress = task.progressPct
+            h.b.tvTime.text =
+                if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
             return  // 只更新进度视图，按钮保持原样
         }
         super.onBindViewHolder(h, pos, payloads)
@@ -380,54 +453,94 @@ class CacheTabAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
         VH(com.zongyi.box.databinding.ItemMineRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
-    override fun getItemCount() = tasks.size + done.size
+    override fun getItemCount() = rows.size
 
     override fun onBindViewHolder(h: VH, pos: Int) {
-        val task = tasks.getOrNull(pos)
-        if (task != null) {
-            h.b.imgCover.load(task.cover) { crossfade(true) }
-            h.b.tvTitle.text = task.title
-            h.b.tvSub.text = task.episodeName.ifBlank { "第${task.nid}集" }
-            h.b.pbTask.visibility = View.VISIBLE
-            when (task.state) {
-                com.zongyi.box.data.CacheManager.State.RUNNING -> {
-                    h.b.pbTask.isIndeterminate = task.total <= 0
-                    h.b.pbTask.progress = task.progressPct
-                    h.b.tvTime.text = if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
-                    h.b.btnAction.visibility = View.VISIBLE
-                    h.b.btnAction.setImageResource(R.drawable.ic_pause)
-                    h.b.btnAction.setOnClickListener { onPause(task) }
-                }
-                com.zongyi.box.data.CacheManager.State.PAUSED -> {
-                    h.b.pbTask.isIndeterminate = false
-                    h.b.pbTask.progress = task.progressPct
-                    h.b.tvTime.text = "已暂停 · ${task.progressPct}%"
-                    h.b.btnAction.visibility = View.VISIBLE
-                    h.b.btnAction.setImageResource(R.drawable.ic_play)
-                    h.b.btnAction.setOnClickListener { onResume(task) }
-                }
-                com.zongyi.box.data.CacheManager.State.FAILED -> {
-                    h.b.pbTask.isIndeterminate = false
-                    h.b.tvTime.text = "缓存失败：${task.error ?: "未知错误"}"
-                    h.b.btnAction.visibility = View.VISIBLE
-                    h.b.btnAction.setImageResource(R.drawable.ic_play)  // 重试
-                    h.b.btnAction.setOnClickListener { onResume(task) }
-                }
-                else -> h.b.btnAction.visibility = View.GONE
-            }
-            // 删除任务：取消/移除队列 + 删已下载分片
-            h.b.btnRemove.setOnClickListener { onDeleteTask(task) }
-            return
+        val row = rows.getOrNull(pos) ?: return
+        when (row.type) {
+            TYPE_TASK -> row.task?.let { bindTask(h, it) }
+            TYPE_GROUP -> row.group?.let { bindGroup(h, it) }
+            TYPE_ENTRY -> row.entry?.let { bindEntry(h, it) }
         }
-        val item = done[pos - tasks.size]
-        h.b.imgCover.load(item.cover) { crossfade(true) }
-        h.b.tvTitle.text = item.title
-        h.b.tvSub.text = item.episodeName.ifBlank { "第${item.nid}集" }
+    }
+
+    private fun bindTask(h: VH, task: com.zongyi.box.data.CacheManager.Task) {
+        h.b.imgCover.load(task.cover) { crossfade(true) }
+        h.b.tvTitle.text = task.title
+        h.b.tvSub.text = task.episodeName.ifBlank { "第${task.nid}集" }
+        h.b.pbTask.visibility = View.VISIBLE
+        when (task.state) {
+            com.zongyi.box.data.CacheManager.State.RUNNING -> {
+                h.b.pbTask.isIndeterminate = task.total <= 0
+                h.b.pbTask.progress = task.progressPct
+                h.b.tvTime.text = if (task.total > 0) "缓存中 ${task.progressPct}%（${task.done}/${task.total} 段）" else "准备中…"
+                h.b.btnAction.visibility = View.VISIBLE
+                h.b.btnAction.setImageResource(R.drawable.ic_pause)
+                h.b.btnAction.setOnClickListener { onPause(task) }
+            }
+            com.zongyi.box.data.CacheManager.State.PAUSED -> {
+                h.b.pbTask.isIndeterminate = false
+                h.b.pbTask.progress = task.progressPct
+                h.b.tvTime.text = "已暂停 · ${task.progressPct}%"
+                h.b.btnAction.visibility = View.VISIBLE
+                h.b.btnAction.setImageResource(R.drawable.ic_play)
+                h.b.btnAction.setOnClickListener { onResume(task) }
+            }
+            com.zongyi.box.data.CacheManager.State.FAILED -> {
+                h.b.pbTask.isIndeterminate = false
+                h.b.tvTime.text = "缓存失败：${task.error ?: "未知错误"}"
+                h.b.btnAction.visibility = View.VISIBLE
+                h.b.btnAction.setImageResource(R.drawable.ic_play)  // 重试
+                h.b.btnAction.setOnClickListener { onResume(task) }
+            }
+            else -> h.b.btnAction.visibility = View.GONE
+        }
+        // 删除任务：取消/移除队列 + 删已下载分片；根视图不响应点击（任务未完成不可播）
+        h.b.btnRemove.setOnClickListener { onDeleteTask(task) }
+        h.b.root.setOnClickListener(null)
+        h.b.root.isClickable = false
+    }
+
+    /** 分组头：剧名 + 集数 + 总大小，点击展开/收起；长按或删除按钮 = 删整部剧 */
+    private fun bindGroup(h: VH, g: CacheGroup) {
+        h.b.imgCover.load(g.cover) { crossfade(true) }
+        h.b.tvTitle.text = g.title
+        h.b.tvSub.text = "共 ${g.entries.size} 集 · %.1f MB".format(g.totalSizeBytes / 1048576f)
         h.b.pbTask.visibility = View.GONE
         h.b.btnAction.visibility = View.GONE
-        val tag = if (item.srcKey == com.zongyi.box.data.Src.JUZI.key) ""
-        else "[${com.zongyi.box.data.Src.of(item.srcKey).label}] "
-        h.b.tvTime.text = "${tag}已缓存 · %.1f MB".format(item.sizeBytes / 1048576f)
+        val tag = if (g.srcKey == com.zongyi.box.data.Src.JUZI.key) ""
+        else "[${com.zongyi.box.data.Src.of(g.srcKey).label}] "
+        h.b.tvTime.text = "${tag}${if (g.key in expanded) "点击收起各集" else "点击展开各集"}"
+        h.b.root.setOnClickListener { onToggleGroup(g.key) }
+        // 长按组头 = 删除整部剧
+        h.b.root.setOnLongClickListener {
+            android.app.AlertDialog.Builder(h.b.root.context, R.style.Theme_ZongYiBox)
+                .setTitle("删除《${g.title}》")
+                .setMessage("将删除该剧全部 ${g.entries.size} 集的缓存文件，确定继续？")
+                .setPositiveButton("删除") { _, _ ->
+                    g.entries.forEach { onRemove(it) }
+                }
+                .setNegativeButton("取消", null)
+                .show()
+            true
+        }
+        h.b.btnRemove.setOnClickListener {
+            g.entries.forEach { onRemove(it) }
+        }
+    }
+
+    /** 组内单集行：点击离线播放，删除按钮删该集；左缩进体现层级 */
+    private fun bindEntry(h: VH, item: DownloadStore.DownloadEntry) {
+        h.b.imgCover.load(item.cover) { crossfade(true) }
+        h.b.tvTitle.text = item.episodeName.ifBlank { "第${item.nid}集" }
+        h.b.tvSub.text = "第${item.nid}集"
+        h.b.pbTask.visibility = View.GONE
+        h.b.btnAction.visibility = View.GONE
+        h.b.tvTime.text = "已缓存 · %.1f MB".format(item.sizeBytes / 1048576f)
+        h.b.root.setPadding(
+            h.b.root.paddingLeft + 24,
+            h.b.root.paddingTop, h.b.root.paddingRight, h.b.root.paddingBottom
+        )
         h.b.btnRemove.setOnClickListener { onRemove(item) }
         h.b.root.setOnClickListener { onOpen(item) }
     }

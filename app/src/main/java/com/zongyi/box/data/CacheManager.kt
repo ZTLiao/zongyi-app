@@ -151,7 +151,7 @@ object CacheManager {
         val t = tasks.remove(key)
         jobs.remove(key)?.cancel()
         if (t != null) {
-            DownloadStore.dirOf(ctx.applicationContext, t.srcKey, t.vodId, t.sid, t.nid)
+            DownloadStore.dirOf(ctx.applicationContext, t.srcKey, t.vodId, t.sid, t.nid, t.title)
                 .deleteRecursively()
         }
         notifyUi(force = true)
